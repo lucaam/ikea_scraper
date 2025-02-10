@@ -1,5 +1,3 @@
-version: '3.8'
-
 services:
   ikea_scraper:
     image: ghcr.io/lucaam/ikea_scraper:latest
@@ -7,9 +5,9 @@ services:
     restart: unless-stopped
     volumes:
       - ikea_data:/app
-      - ${DATA}/ikea_traker/config.json:/app/config.json
+      - ${DATA}/ikea_scraper/config.json:/app/config.json
     ports:
-      - "5000:5000"
+      - "5166:5000"
 
 volumes:
   ikea_data:
