@@ -3,5 +3,6 @@
         "token": "yourtoken",
         "chat_id": "yourchatid"
     },
-    "scan_interval": 500
+    "scan_interval": 500,
+    "stores": "IKEA Torino"
 }

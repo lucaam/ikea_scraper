@@ -74,6 +74,8 @@
                         <th>Descrizione</th>
                         <th>Link al prodotto</th>
                         <th>Motivo Sconto</th>
+                        <th>Store</th> <!-- Nuova colonna per lo store -->
+                        <th>ID Prodotto</th> <!-- Colonna per l'ID del prodotto -->
                     </tr>
                 </thead>
                 <tbody>
@@ -85,8 +87,10 @@
                         <td>{{ stat.notification }}</td>
                         <td>{{ stat.price }}</td>
                         <td>{{ stat.description }}</td>
-                        <td><a href="{{ stat.product_link }}" target="_blank">Visita il prodotto</a></td>
+                        <td><a href="{{ stat.product_link }}">Visita il prodotto</a></td>
                         <td>{{ stat.discount_reason }}</td>
+                        <td>{{ stat.store }}</td> <!-- Colonna per lo store -->
+                        <td>{{ stat.product_id }}</td> <!-- Colonna per l'ID del prodotto -->
                     </tr>
                     {% endfor %}
                 </tbody>

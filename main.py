@@ -15,7 +15,7 @@ config_file = "config.json"
 products_file = "products.json"
 
 # Configurazione del logger
-logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(message)s')
+logging.basicConfig(level=logging.DEBUG, format='%(asctime)s - %(levelname)s - %(message)s')
 logger = logging.getLogger()
 
 # Funzione per inizializzare il database
@@ -26,12 +26,14 @@ def init_db():
                         id INTEGER PRIMARY KEY AUTOINCREMENT,
                         date TEXT,
                         product TEXT,
+                        product_id TEXT,
                         status TEXT,
                         notification TEXT,
                         price TEXT,
                         description TEXT,
                         product_link TEXT,
-                        discount_reason TEXT)''')
+                        discount_reason TEXT,
+                        store TEXT)''')
     conn.commit()
     conn.close()
 
@@ -78,20 +80,20 @@ def send_telegram_message(message, photo_url=None):
             requests.post(url, data=data)
 
 # Funzione per salvare il risultato della scansione
-def save_scan_result(product, status, notification, price=None, description=None, product_link=None, discount_reason=None):
+def save_scan_result(product, status, notification, price=None, description=None, product_link=None, discount_reason=None, store=None, product_id=None):
     conn = sqlite3.connect(db_file)
     cursor = conn.cursor()
-    cursor.execute("""INSERT INTO scans (date, product, status, notification, price, description, product_link, discount_reason)
-                      VALUES (datetime('now'), ?, ?, ?, ?, ?, ?, ?)""", 
-                   (product, status, notification, price, description, product_link, discount_reason))
+    cursor.execute("""INSERT INTO scans (date, product, status, notification, price, description, product_link, discount_reason, store, product_id)
+                      VALUES (datetime('now'), ?, ?, ?, ?, ?, ?, ?, ?, ?)""", 
+                   (product, status, notification, price, description, product_link, discount_reason, store, product_id))
     conn.commit()
     conn.close()
 
 # Funzione per verificare se un prodotto è già stato notificato
-def is_product_notified(product):
+def is_product_notified(product_id, store):
     conn = sqlite3.connect(db_file)
     cursor = conn.cursor()
-    cursor.execute("SELECT * FROM scans WHERE product = ? AND notification = 'Inviata'", (product,))
+    cursor.execute("SELECT * FROM scans WHERE product_id = ? AND store = ? AND notification = 'Inviata'", (product_id, store))
     result = cursor.fetchone()
     conn.close()
     return result is not None
@@ -111,14 +113,42 @@ def was_product_recently_scanned(product, minutes=10):
     return False
 
 # Funzione per segnare che un prodotto è stato notificato
-def save_notified_product(product):
+def save_notified_product(product, product_id, store):
     conn = sqlite3.connect(db_file)
     cursor = conn.cursor()
-    cursor.execute("""INSERT INTO scans (date, product, status, notification)
-                      VALUES (datetime('now'), ?, ?, ?)""", 
-                   (product, 'Trovato', 'Inviata'))
+    cursor.execute("""INSERT INTO scans (date, product, product_id, status, notification, store)
+                      VALUES (datetime('now'), ?, ?, ?, ?, ?)""", 
+                   (product, product_id, 'Trovato', 'Inviata', store))
     conn.commit()
     conn.close()
+
+def get_store_id(store_name):
+    ikea_stores = {
+        "IKEA Ancona": "457",
+        "IKEA Bari": "356",
+        "IKEA Bologna": "231",
+        "IKEA Brescia Roncadelle": "354",
+        "IKEA Cagliari": "232",
+        "IKEA Catania": "098",
+        "IKEA Chieti": "029",
+        "IKEA Firenze": "352",
+        "IKEA Genova": "232",
+        "IKEA Milano Carugate": "233",
+        "IKEA Milano Corsico": "455",
+        "IKEA Milano San Giuliano": "295",
+        "IKEA Napoli": "353",
+        "IKEA Padova": "355",
+        "IKEA Parma": "303",
+        "IKEA Pisa": "314",
+        "IKEA Porta di Roma": "427",
+        "IKEA Rimini": "111",
+        "IKEA Roma Anagnina": "234",
+        "IKEA Roma Fiumicino": "682",
+        "IKEA Salerno": "458",
+        "IKEA Torino": "456",
+        "IKEA Villesse": "116",
+    }
+    return ikea_stores.get(store_name, None)  # Restituisce None se lo store non è valido
 
 # Funzione per fare la scansione dell'IKEA e inviare notifiche
 def scan_ikea():
@@ -133,7 +163,24 @@ def scan_ikea():
             try:
                 logger.info(f"Inizio scansione per il prodotto: {product}")
                 
-                search_url = f"{base_url}?size=32&stores=456&search={product}&page=0"
+                # Nel ciclo di scansione dei prodotti
+                store_name = config.get('stores', 'IKEA Torino')  # Default: "IKEA Torino"
+                store_id = get_store_id(store_name)
+
+                if not store_id:
+                    logger.error(f"Store ID non trovato per il negozio: {store_name}")
+                    continue  # Salta questo ciclo se lo store non è valido
+                
+                # Rimuovi "IKEA" dal nome dello store e sostituisci gli spazi con "+"
+                store_name_cleaned = store_name.replace("IKEA", "").strip()
+                store_name_formatted = store_name_cleaned.replace(" ", "+")
+                
+                # Crea l'URL della richiesta
+                search_url = f"{base_url}?size=32&stores={store_id}&search={product}&page=0"
+                
+                # Log dell'URL della richiesta
+                logger.debug(f"URL della richiesta: {search_url}")
+                
                 response = requests.get(search_url, timeout=10)
 
                 if response.status_code == 200:
@@ -143,7 +190,8 @@ def scan_ikea():
                         for item in data["content"]:
                             if item["title"].lower() == product.lower():
                                 product_id = item["id"]
-                                product_link = f"https://www.ikea.com/it/it/circular/second-hand/#/torino/{product_id}"
+                                # Usa il nome dello store formattato per generare il link
+                                product_link = f"https://www.ikea.com/it/it/circular/second-hand/#/{store_name_formatted}/{product_id}"
                                 product_images = item.get("images", [])
                                 product_image = product_images[0] if product_images else ""  # Prendiamo la prima immagine se esiste
                                 price = item.get("price", "")
@@ -155,21 +203,23 @@ def scan_ikea():
                                     f"📦 *Descrizione:* {description} \n"
                                     f"💶 *Prezzo:* €{price} \n"
                                     f"🔗 *[Link al prodotto]({product_link})* \n"
-                                    f"🚨 *Motivo Sconto:* {discount_reason}"
+                                    f"🚨 *Motivo Sconto:* {discount_reason} \n"
+                                    f"🏪 *Store:* {store_name}"
                                 )
 
                                 if not was_product_recently_scanned(product, minutes=10):
-                                    if not is_product_notified(product):
+                                    if not is_product_notified(product_id, store_name):
                                         send_telegram_message(message, product_image)
-                                            
-                                        save_notified_product(product)
-                                        save_scan_result(product, "Trovato", "Inviata", price, description, product_link, discount_reason)
+                                        
+                                        save_notified_product(product, product_id, store_name)
+                                        save_scan_result(product, "Trovato", "Inviata", price, description, product_link, discount_reason, store_name, product_id)
+
                                         logger.info(f"Prodotto trovato e notificato: {product}")
                                     else:
-                                        save_scan_result(product, "Trovato", "Non inviata", price, description, product_link, discount_reason)
+                                        save_scan_result(product, "Trovato", "Non inviata", price, description, product_link, discount_reason, store_name, product_id)
                                         logger.info(f"Prodotto già notificato: {product}")
                                 else:
-                                    save_scan_result(product, "Trovato", "Non inviata", price, description, product_link, discount_reason)
+                                    save_scan_result(product, "Trovato", "Non inviata", price, description, product_link, discount_reason, store_name, product_id)
                                     logger.info(f"Prodotto già scannerizzato recentemente: {product}")
                                 found = True
                                 break
@@ -189,18 +239,18 @@ def scan_ikea():
 
         logger.info(f"Attesa per il prossimo ciclo di scansione ({SCAN_INTERVAL} secondi)...")
         time.sleep(SCAN_INTERVAL)
-# Funzione per avviare l'app
 @app.route('/')
 def home():
     return render_template('index.html')
 
 # Funzione per visualizzare le statistiche
+# Funzione per visualizzare le statistiche
 @app.route('/stats')
 def stats():
     conn = sqlite3.connect(db_file)
     cursor = conn.cursor()
-    cursor.execute("SELECT date, product, status, notification FROM scans ORDER BY date DESC")
-    stats_data = [{'date': row[0], 'product': row[1], 'status': row[2], 'notification': row[3]} 
+    cursor.execute("SELECT date, product, status, notification, price, description, product_link, discount_reason, store, product_id FROM scans ORDER BY date DESC")
+    stats_data = [{'date': row[0], 'product': row[1], 'status': row[2], 'notification': row[3], 'price': row[4], 'description': row[5], 'product_link': row[6], 'discount_reason': row[7], 'store': row[8], 'product_id': row[9]} 
                   for row in cursor.fetchall()]
     conn.close()
     return render_template('stats.html', stats=stats_data)
@@ -231,12 +281,15 @@ def config():
         telegram_token = request.form.get('telegram_token')
         chat_id = request.form.get('chat_id')
         scan_interval = request.form.get('scan_interval')
+        stores = request.form.get('stores')  # Aggiungi il campo per stores
 
         config_data = load_json(config_file)
         if telegram_token:
             config_data['telegram'] = {'token': telegram_token, 'chat_id': chat_id}
         if scan_interval.isdigit():
             config_data['scan_interval'] = int(scan_interval)
+        if stores:
+            config_data['stores'] = stores  # Salva il valore di stores nella configurazione
         
         save_json(config_file, config_data)
         flash("Configurazione aggiornata con successo", 'success')
@@ -244,6 +297,7 @@ def config():
 
     config_data = load_json(config_file)
     return render_template('config.html', config=config_data)
+
 
 if __name__ == '__main__':
     # Avvia la scansione solo se il thread non è già in esecuzione

@@ -69,6 +69,10 @@
                 <label for="scan_interval">Intervallo Scansione (secondi)</label>
                 <input type="number" class="form-control" id="scan_interval" name="scan_interval" value="{{ config.get('scan_interval', 600) }}" required>
             </div>
+            <div class="form-group">
+                <label for="stores">Stores</label>
+                <input type="text" class="form-control" id="stores" name="stores" value="{{ config.get('stores', 'IKEA Torino') }}" required>
+            </div>
             <button type="submit" class="btn btn-primary">Salva Configurazione</button>
         </form>
     </div>
