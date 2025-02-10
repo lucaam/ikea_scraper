@@ -1,0 +1,24 @@
+# Ignora il database SQLite
+*.db
+*.sqlite
+
+# Ignora i file di log
+*.log
+
+# Ignora la cartella virtualenv (se presente)
+venv/
+__pycache__/
+
+# Ignora i file temporanei generati dall'IDE
+.idea/
+.vscode/
+
+# Ignora file di backup e file generati
+*~
+*.bak
+
+# Ignora file di configurazione sensibili (se presenti)
+config.json
+
+# Ignora file di test o altri file non necessari
+tests/
