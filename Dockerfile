@@ -22,5 +22,9 @@ ENV PYTHONDONTWRITEBYTECODE 1
 # Imposta la variabile di ambiente per ottimizzare l'uso della memoria
 ENV PYTHONUNBUFFERED 1
 
-# Comando per avviare l'app Flask
-CMD ["python", "app.py"]
+# Imposta la variabile di ambiente per Flask
+ENV FLASK_APP=main.py
+ENV FLASK_RUN_HOST=0.0.0.0
+
+# Avvia l'app quando il container viene eseguito
+CMD ["flask", "run"]
