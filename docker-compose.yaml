@@ -1,13 +1,15 @@
 version: '3.8'
 
 services:
-  ikea-tracker:
-    build: .
-    container_name: ikea-tracker
+  ikea_scraper:
+    image: ghcr.io/lucaam/ikea_scraper:latest
+    container_name: ikea_scraper
+    restart: unless-stopped
+    volumes:
+      - ikea_data:/app
+      - ${DATA}/ikea_traker/config.json:/app/config.json
     ports:
       - "5000:5000"
-    volumes:
-      - .:/app
-    environment:
-      - FLASK_ENV=development
-    restart: always
+
+volumes:
+  ikea_data:

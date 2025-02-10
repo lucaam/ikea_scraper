@@ -22,3 +22,5 @@ config.json
 
 # Ignora file di test o altri file non necessari
 tests/
+
+config.json.template
