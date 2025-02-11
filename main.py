@@ -305,4 +305,4 @@ if __name__ == '__main__':
     scan_thread.start()
 
     # Avvia Flask senza reloader per evitare duplicazioni
-    app.run(debug=True, use_reloader=False)
+    app.run(debug=False, use_reloader=False, threaded=True)
