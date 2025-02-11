@@ -274,6 +274,19 @@ def products():
     products_data = load_json(products_file)
     return render_template('products.html', products=products_data)
 
+@app.route('/delete_product', methods=['POST'])
+def delete_product():
+    product_name = request.form.get('product_name')
+    if product_name:
+        products_data = load_json(products_file)
+        if product_name in products_data:
+            products_data.remove(product_name)
+            save_json(products_file, products_data)
+            flash("Prodotto rimosso con successo", 'success')
+        else:
+            flash("Prodotto non trovato", 'error')
+    return redirect(url_for('products'))
+
 # Funzione per configurare i parametri (ripristinata la route /config)
 @app.route('/config', methods=['GET', 'POST'])
 def config():
