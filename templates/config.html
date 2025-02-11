@@ -69,10 +69,19 @@
                 <label for="scan_interval">Intervallo Scansione (secondi)</label>
                 <input type="number" class="form-control" id="scan_interval" name="scan_interval" value="{{ config.get('scan_interval', 600) }}" required>
             </div>
+
+            <!-- Multi-selezione Stores -->
             <div class="form-group">
                 <label for="stores">Stores</label>
-                <input type="text" class="form-control" id="stores" name="stores" value="{{ config.get('stores', 'IKEA Torino') }}" required>
+                <select class="form-control" id="stores" name="stores[]" multiple required>
+                    {% set ikea_stores = ["IKEA Ancona", "IKEA Bari", "IKEA Bologna", "IKEA Brescia Roncadelle", "IKEA Cagliari", "IKEA Catania", "IKEA Chieti", "IKEA Firenze", "IKEA Genova", "IKEA Milano Carugate", "IKEA Milano Corsico", "IKEA Milano San Giuliano", "IKEA Napoli", "IKEA Padova", "IKEA Parma", "IKEA Pisa", "IKEA Porta di Roma", "IKEA Rimini", "IKEA Roma Anagnina", "IKEA Roma Fiumicino", "IKEA Salerno", "IKEA Torino", "IKEA Villesse"] %}
+                    {% for store in ikea_stores %}
+                        <option value="{{ store }}" {% if store in config.get('stores', []) %}selected{% endif %}>{{ store }}</option>
+                    {% endfor %}
+                </select>
+                <small class="text-muted">Tieni premuto CTRL (o CMD su Mac) per selezionare più store.</small>
             </div>
+
             <button type="submit" class="btn btn-primary">Salva Configurazione</button>
         </form>
     </div>
@@ -82,5 +91,17 @@
     </footer>
 
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0-alpha1/dist/js/bootstrap.bundle.min.js"></script>
+    
+    <!-- Script per mostrare gli store selezionati -->
+    <script>
+        document.addEventListener("DOMContentLoaded", function () {
+            const storesSelect = document.getElementById("stores");
+            storesSelect.addEventListener("change", function () {
+                let selectedStores = Array.from(storesSelect.selectedOptions).map(option => option.value);
+                console.log("Stores selezionati:", selectedStores);
+            });
+        });
+    </script>
+
 </body>
 </html>

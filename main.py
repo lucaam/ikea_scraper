@@ -10,9 +10,9 @@ from datetime import datetime, timedelta
 app = Flask(__name__)
 app.secret_key = 'supersecretkey'
 
-db_file = "ikea_tracker.db"
-config_file = "config.json"
-products_file = "products.json"
+db_file = "data/ikea_tracker.db"
+config_file = "data/config.json"
+products_file = "data/products.json"
 
 # Configurazione del logger
 logging.basicConfig(level=logging.DEBUG, format='%(asctime)s - %(levelname)s - %(message)s')
@@ -98,20 +98,6 @@ def is_product_notified(product_id, store):
     conn.close()
     return result is not None
 
-# Funzione per controllare se un prodotto è stato recentemente scannerizzato
-def was_product_recently_scanned(product, minutes=10):
-    conn = sqlite3.connect(db_file)
-    cursor = conn.cursor()
-    cursor.execute("SELECT date FROM scans WHERE product = ? ORDER BY date DESC LIMIT 1", (product,))
-    result = cursor.fetchone()
-    conn.close()
-    
-    if result:
-        last_scan_time = datetime.strptime(result[0], "%Y-%m-%d %H:%M:%S")
-        time_diff = datetime.now() - last_scan_time
-        return time_diff < timedelta(minutes=minutes)
-    return False
-
 # Funzione per segnare che un prodotto è stato notificato
 def save_notified_product(product, product_id, store):
     conn = sqlite3.connect(db_file)
@@ -155,59 +141,58 @@ def scan_ikea():
     config = load_json(config_file)
     SCAN_INTERVAL = config.get("scan_interval", 600)
     base_url = "https://web-api.ikea.com/circular/circular-asis/offers/public/it/it"
+    stores = config.get("stores", [])
+    logger.info(f"Stores da scansionare: {stores}")
 
     while True:
         WATCHED_PRODUCTS = load_json(products_file)
+        for store in stores:
+            store_name = store
+            store_id = get_store_id(store_name)
 
-        for product in WATCHED_PRODUCTS:
-            try:
-                logger.info(f"Inizio scansione per il prodotto: {product}")
-                
-                # Nel ciclo di scansione dei prodotti
-                store_name = config.get('stores', 'IKEA Torino')  # Default: "IKEA Torino"
-                store_id = get_store_id(store_name)
+            if not store_id:
+                logger.error(f"Store ID non valido per {store_name}")
+                continue
+            
+            # Rimuovi "IKEA" dal nome dello store e sostituisci gli spazi con "+"
+            store_name_cleaned = store_name.replace("IKEA", "").strip()
+            store_name_formatted = store_name_cleaned.replace(" ", "+")
+            for product in WATCHED_PRODUCTS:
+                try:
+                    logger.info(f"Inizio scansione per il prodotto: {product}")
+                    
+                    # Crea l'URL della richiesta
+                    search_url = f"{base_url}?size=32&stores={store_id}&search={product}&page=0"
+                    
+                    # Log dell'URL della richiesta
+                    logger.debug(f"URL della richiesta: {search_url}")
+                    
+                    response = requests.get(search_url, timeout=10)
 
-                if not store_id:
-                    logger.error(f"Store ID non trovato per il negozio: {store_name}")
-                    continue  # Salta questo ciclo se lo store non è valido
-                
-                # Rimuovi "IKEA" dal nome dello store e sostituisci gli spazi con "+"
-                store_name_cleaned = store_name.replace("IKEA", "").strip()
-                store_name_formatted = store_name_cleaned.replace(" ", "+")
-                
-                # Crea l'URL della richiesta
-                search_url = f"{base_url}?size=32&stores={store_id}&search={product}&page=0"
-                
-                # Log dell'URL della richiesta
-                logger.debug(f"URL della richiesta: {search_url}")
-                
-                response = requests.get(search_url, timeout=10)
+                    if response.status_code == 200:
+                        data = response.json()
+                        if data.get("content"):
+                            found = False
+                            for item in data["content"]:
+                                if item["title"].lower() == product.lower():
+                                    product_id = item["id"]
+                                    # Usa il nome dello store formattato per generare il link
+                                    product_link = f"https://www.ikea.com/it/it/circular/second-hand/#/{store_name_formatted}/{product_id}"
+                                    product_images = item.get("images", [])
+                                    product_image = product_images[0] if product_images else ""  # Prendiamo la prima immagine se esiste
+                                    price = item.get("price", "")
+                                    description = item.get("description", "")
+                                    discount_reason = item.get("reasonDiscount", "")
 
-                if response.status_code == 200:
-                    data = response.json()
-                    if data.get("content"):
-                        found = False
-                        for item in data["content"]:
-                            if item["title"].lower() == product.lower():
-                                product_id = item["id"]
-                                # Usa il nome dello store formattato per generare il link
-                                product_link = f"https://www.ikea.com/it/it/circular/second-hand/#/{store_name_formatted}/{product_id}"
-                                product_images = item.get("images", [])
-                                product_image = product_images[0] if product_images else ""  # Prendiamo la prima immagine se esiste
-                                price = item.get("price", "")
-                                description = item.get("description", "")
-                                discount_reason = item.get("reasonDiscount", "")
+                                    message = (
+                                        f"🎉 *Prodotto trovato:* {item['title']} \n"
+                                        f"📦 *Descrizione:* {description} \n"
+                                        f"💶 *Prezzo:* €{price} \n"
+                                        f"🔗 *[Link al prodotto]({product_link})* \n"
+                                        f"🚨 *Motivo Sconto:* {discount_reason} \n"
+                                        f"🏪 *Store:* {store_name}"
+                                    )
 
-                                message = (
-                                    f"🎉 *Prodotto trovato:* {item['title']} \n"
-                                    f"📦 *Descrizione:* {description} \n"
-                                    f"💶 *Prezzo:* €{price} \n"
-                                    f"🔗 *[Link al prodotto]({product_link})* \n"
-                                    f"🚨 *Motivo Sconto:* {discount_reason} \n"
-                                    f"🏪 *Store:* {store_name}"
-                                )
-
-                                if not was_product_recently_scanned(product, minutes=10):
                                     if not is_product_notified(product_id, store_name):
                                         send_telegram_message(message, product_image)
                                         
@@ -218,24 +203,21 @@ def scan_ikea():
                                     else:
                                         save_scan_result(product, "Trovato", "Non inviata", price, description, product_link, discount_reason, store_name, product_id)
                                         logger.info(f"Prodotto già notificato: {product}")
-                                else:
-                                    save_scan_result(product, "Trovato", "Non inviata", price, description, product_link, discount_reason, store_name, product_id)
-                                    logger.info(f"Prodotto già scannerizzato recentemente: {product}")
-                                found = True
-                                break
-                        if not found:
+                                
+                                    found = True
+                            if not found:
+                                save_scan_result(product, "Non trovato", "Non inviata")
+                                logger.info(f"Prodotto non trovato: {product}")
+                        else:
                             save_scan_result(product, "Non trovato", "Non inviata")
                             logger.info(f"Prodotto non trovato: {product}")
                     else:
-                        save_scan_result(product, "Non trovato", "Non inviata")
-                        logger.info(f"Prodotto non trovato: {product}")
-                else:
-                    save_scan_result(product, "Errore HTTP", "Non inviata")
-                    logger.error(f"Errore HTTP durante la scansione del prodotto {product}: {response.status_code}")
+                        save_scan_result(product, "Errore HTTP", "Non inviata")
+                        logger.error(f"Errore HTTP durante la scansione del prodotto {product}: {response.status_code}")
 
-            except Exception as e:
-                save_scan_result(product, f"Errore: {str(e)}", "Non inviata")
-                logger.error(f"Errore nella scansione del prodotto {product}: {str(e)}")
+                except Exception as e:
+                    save_scan_result(product, f"Errore: {str(e)}", "Non inviata")
+                    logger.error(f"Errore nella scansione del prodotto {product}: {str(e)}")
 
         logger.info(f"Attesa per il prossimo ciclo di scansione ({SCAN_INTERVAL} secondi)...")
         time.sleep(SCAN_INTERVAL)
@@ -294,15 +276,15 @@ def config():
         telegram_token = request.form.get('telegram_token')
         chat_id = request.form.get('chat_id')
         scan_interval = request.form.get('scan_interval')
-        stores = request.form.get('stores')  # Aggiungi il campo per stores
-
+        selected_stores = request.form.getlist('stores[]')  # Riceve una lista di stringhe
+        
         config_data = load_json(config_file)
         if telegram_token:
             config_data['telegram'] = {'token': telegram_token, 'chat_id': chat_id}
         if scan_interval.isdigit():
             config_data['scan_interval'] = int(scan_interval)
-        if stores:
-            config_data['stores'] = stores  # Salva il valore di stores nella configurazione
+        if selected_stores:
+            config_data['stores'] = selected_stores  # Salva il valore di stores nella configurazione
         
         save_json(config_file, config_data)
         flash("Configurazione aggiornata con successo", 'success')
