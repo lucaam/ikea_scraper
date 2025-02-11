@@ -67,12 +67,28 @@
         <h1>Benvenuto su IKEA Tracker</h1>
         <p>Monitora i tuoi prodotti IKEA e ricevi notifiche quando sono disponibili!</p>
         <a href="/products" class="btn-custom">Aggiungi Prodotti</a>
+        <button id="scan-btn" class="btn-custom">Scansiona Ora</button>
+        <p id="scan-status"></p>
     </div>
+    
+  
 
     <footer class="text-center py-3">
         <p>&copy; 2025 IKEA Tracker | All Rights Reserved</p>
     </footer>
 
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0-alpha1/dist/js/bootstrap.bundle.min.js"></script>
+    <script>
+        document.getElementById('scan-btn').addEventListener('click', function() {
+            fetch('/scan', { method: 'POST' })
+            .then(response => response.json())
+            .then(data => {
+                document.getElementById('scan-status').innerText = data.message;
+            })
+            .catch(error => {
+                document.getElementById('scan-status').innerText = "Errore durante la scansione!";
+            });
+        });
+        </script>
 </body>
 </html>

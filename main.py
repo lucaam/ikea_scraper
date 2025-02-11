@@ -298,6 +298,10 @@ def config():
     config_data = load_json(config_file)
     return render_template('config.html', config=config_data)
 
+@app.route('/scan', methods=['POST'])
+def scan_now():
+    threading.Thread(target=scan_ikea, daemon=True).start()
+    return {"message": "Scansione avviata con successo!"}, 200
 
 if __name__ == '__main__':
     # Avvia la scansione solo se il thread non è già in esecuzione
