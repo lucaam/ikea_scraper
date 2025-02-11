@@ -6,6 +6,9 @@ services:
     volumes:
       - ikea_data:/app/data
       - ${DATA}/ikea_scraper/config.json:/app/data/config.json
+    environment:
+      TZ: Europe/Rome
+      FLASK_DEBUG: 1
     ports:
       - "5166:5000"
 
