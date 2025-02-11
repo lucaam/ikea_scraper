@@ -4,8 +4,8 @@ services:
     container_name: ikea_scraper
     restart: unless-stopped
     volumes:
-      - ikea_data:/app
-      - ${DATA}/ikea_scraper/config.json:/app/config.json
+      - ikea_data:/app/data
+      - ${DATA}/ikea_scraper/config.json:/app/data/config.json
     ports:
       - "5166:5000"
 
