@@ -33,8 +33,19 @@ def readme_section(readme: str, name: str) -> str:
     return readme[begin + len(start) : stop].strip()
 
 
+# README.md links the docs as ``docs/page.md``; inside docs/ they are ``page.md``.
+DOCS_LINK = re.compile(r"\]\(docs/")
+
+
+def site_links(section: str) -> str:
+    """Rewrite the README's ``docs/`` links for a page that lives in docs/."""
+    return DOCS_LINK.sub("](", section)
+
+
 def on_page_markdown(markdown: str, page, config, files) -> str:
     if "readme-section:" not in markdown:
         return markdown
     readme = _readme(config)
-    return MARKER.sub(lambda match: readme_section(readme, match.group(1)), markdown)
+    return MARKER.sub(
+        lambda match: site_links(readme_section(readme, match.group(1))), markdown
+    )

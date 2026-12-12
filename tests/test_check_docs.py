@@ -165,3 +165,17 @@ def test_settings_the_chart_manages_need_no_env_key(check_docs):
     keys = check_docs.chart_env_keys((ROOT / VALUES).read_text(encoding="utf-8"))
 
     assert not set(check_docs.CHART_MANAGED) & keys
+
+
+def test_readme_sections_link_the_docs_relative_to_the_site():
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location(
+        "mkdocs_hooks", ROOT / "scripts" / "mkdocs_hooks.py"
+    )
+    hooks = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(hooks)
+    text = "see [OAuth](docs/oauth.md) and [x](https://example.com/docs/a.md)"
+    assert hooks.site_links(text) == (
+        "see [OAuth](oauth.md) and [x](https://example.com/docs/a.md)"
+    )
