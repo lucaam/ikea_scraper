@@ -1,0 +1,116 @@
+# Local / single-host deployment: the scanner and the admin GUI run as two
+# containers of the same image and share ONE SQLite database through the
+# `data` volume (the DB is the only channel between the two processes).
+#
+#   cp examples/docker-compose.env.example .env   # then fill it in
+#   docker compose up -d
+#
+# Required: SECRET_KEY (compose refuses to start without it) and ADMIN_TOKEN
+# or a complete OAuth configuration (OAUTH_*): without either the GUI exits
+# at startup. Without TELEGRAM_BOT_TOKEN the scanner records the offers but
+# sends no notification.
+# Entries without a value are passed through from .env / the shell only when
+# set there; every setting of the configuration table in README.md can be
+# added the same way.
+# Ports are published on 127.0.0.1 only: put a reverse proxy with TLS in front
+# of the GUI (BIND_ADDRESS=0.0.0.0 publishes them on every interface).
+# Upgrading from the old Flask container (port 5000): docs/upgrading.md.
+name: ikea-scraper
+
+x-app: &app
+  image: ${IKS_IMAGE:-ghcr.io/lucaam/ikea_scraper:latest}
+  restart: unless-stopped
+  volumes:
+    - data:/app/data
+
+# Settings read by both processes (src/config.py). DB_PATH is set by the
+# image (/app/data/ikea_tracker.db, on the `data` volume).
+x-app-env: &app-env
+  LOG_LEVEL:
+  HEALTH_DEBUG:
+  SQLITE_JOURNAL_MODE:
+  IKEA_COUNTRY:
+  IKEA_LANGUAGE:
+  SCAN_INTERVAL_SECONDS:
+  SCAN_RETENTION_DAYS:
+  EVENTS_RETENTION_DAYS:
+  GONE_OFFERS_RETENTION_DAYS:
+
+services:
+  scanner:
+    <<: *app
+    # Docker sends SIGTERM, then SIGKILL after this grace period (default
+    # 10 s). On SIGTERM the scanner lets the scan in progress stop at the next
+    # product for up to SCANNER_SHUTDOWN_TIMEOUT (default 20 s): keep this at
+    # least 10 s longer (raise both together).
+    stop_grace_period: 30s
+    environment:
+      <<: *app-env
+      # Token of the bot that sends the notifications (@BotFather).
+      TELEGRAM_BOT_TOKEN:
+      # Recipients managed here (read-only in the GUI), comma separated;
+      # more can be added in the GUI (Notifiche).
+      TELEGRAM_CHAT_IDS:
+      TELEGRAM_API_BASE:
+      IKEA_PROXY:
+      IKEA_REQUEST_DELAY_SECONDS:
+      SCAN_ON_START:
+      STORES_REFRESH_HOURS:
+      SCANNER_SHUTDOWN_TIMEOUT_SECONDS:
+    ports:
+      # /health and /metrics
+      - "${BIND_ADDRESS:-127.0.0.1}:8080:8080"
+
+  gui:
+    <<: *app
+    # No "server: uvicorn" header; WebSocket frames up to 64 KiB.
+    command: uvicorn src.gui:app --host 0.0.0.0 --port 8081 --no-server-header --ws-max-size 65536
+    environment:
+      <<: *app-env
+      SECRET_KEY: ${SECRET_KEY:?Set SECRET_KEY to a long random string, e.g. openssl rand -hex 32}
+      # Token login (needed unless OAuth is configured)
+      ADMIN_TOKEN:
+      # auto: the session cookie is Secure when the request arrives over HTTPS
+      # (directly or from a proxy trusted through FORWARDED_ALLOW_IPS), plain
+      # otherwise; true/false force it.
+      SESSION_COOKIE_SECURE: ${SESSION_COOKIE_SECURE:-auto}
+      # A session ends after this many seconds without activity (default
+      # 7200, 0 = never) and after SESSION_MAX_AGE_SECONDS in any case.
+      SESSION_IDLE_TIMEOUT_SECONDS:
+      SESSION_MAX_AGE_SECONDS:
+      GUI_TRUSTED_ORIGINS:
+      GUI_DB_POLL_SECONDS:
+      # Behind a reverse proxy: the address the proxy connects from (uvicorn
+      # trusts X-Forwarded-* only from it; default 127.0.0.1, i.e. nobody here),
+      # so that client IPs (login throttling, logs) and the scheme are right.
+      FORWARDED_ALLOW_IPS:
+      # Optional OAuth2 / OpenID Connect login (docs/oauth.md)
+      OAUTH_CLIENT_ID:
+      OAUTH_CLIENT_SECRET:
+      OAUTH_SERVER_METADATA_URL:
+      OAUTH_AUTHORIZE_URL:
+      OAUTH_TOKEN_URL:
+      OAUTH_USERINFO_URL:
+      OAUTH_JWKS_URI:
+      OAUTH_ISSUER:
+      OAUTH_SCOPE:
+      OAUTH_REDIRECT_URI:
+      OAUTH_ADMIN_GROUPS:
+      OAUTH_ASSUME_EMAIL_VERIFIED:
+      OAUTH_TIMEOUT_SECONDS:
+    ports:
+      - "${BIND_ADDRESS:-127.0.0.1}:8081:8081"
+    # The image HEALTHCHECK probes $PORT (8080, the scanner): check the GUI port.
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import sys, urllib.request; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8081/health', timeout=4).status == 200 else 1)"
+      interval: 30s
+      timeout: 5s
+      start_period: 20s
+      retries: 3
+
+volumes:
+  data: {}
