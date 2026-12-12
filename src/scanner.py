@@ -34,7 +34,7 @@ from typing import Any
 import uvicorn
 
 from . import __version__, config, db, health, legacy, log
-from .engine import Notifier, ScanEngine
+from .engine import Notifier, ScanEngine, retry_db
 from .ikea import IkeaClient, IkeaError
 from .telegram import TelegramClient, TelegramError
 
@@ -71,7 +71,7 @@ class Scanner:
     ) -> None:
         self.ikea = ikea
         self.bot = bot
-        self.notifier = Notifier(bot, env_chat_ids)
+        self.notifier = Notifier(bot, env_chat_ids, on_activity=self._on_activity)
         self.engine = ScanEngine(ikea, self.notifier, on_progress=self._on_progress)
         self.env_chat_ids = tuple(env_chat_ids)
         self.warnings = list(warnings)
@@ -98,6 +98,9 @@ class Scanner:
         self._started = False
 
     # -- state ------------------------------------------------------------
+    def _on_activity(self) -> None:
+        self.loop_progress_at = self._monotonic()
+
     def _on_progress(
         self, done: int, total: int, watch: Mapping[str, Any] | None
     ) -> None:
@@ -334,9 +337,9 @@ class Scanner:
                 raise ValueError(f"comando sconosciuto: {kind}")
         except (IkeaError, TelegramError, RuntimeError, ValueError) as exc:
             logger.warning("Command %d (%s) failed: %s", command_id, kind, exc)
-            await db.aio(db.finish_command, command_id, ok=False, error=str(exc))
+            await retry_db(db.finish_command, command_id, ok=False, error=str(exc))
             return
-        await db.aio(db.finish_command, command_id, ok=True, result=result)
+        await retry_db(db.finish_command, command_id, ok=True, result=result)
 
     async def refresh_stores(self) -> dict[str, Any]:
         stores = await self.ikea.stores()
@@ -412,7 +415,8 @@ async def serve(stop: asyncio.Event) -> int:
     token = _bot_token(warnings)
     if token and not config.TELEGRAM_BOT_TOKEN:
         warnings = [w for w in warnings if not w.startswith("TELEGRAM_BOT_TOKEN")]
-    log.configure(config.LOG_LEVEL, secrets=[token] if token else [])
+    secrets = [token, config.proxy_password()]
+    log.configure(config.LOG_LEVEL, secrets=[s for s in secrets if s])
     for warning in warnings:
         logger.warning("Configuration: %s", warning)
     try:

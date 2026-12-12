@@ -173,3 +173,30 @@ def test_log_filter_redacts_secrets(caplog):
 def test_a_token_is_required():
     with pytest.raises(ValueError):
         telegram.TelegramClient("")
+
+
+def test_long_fields_never_cut_the_html():
+    offer = dict(
+        OFFER,
+        reason="R" * 2000,
+        additional_info="I" * 2000,
+        description="D" * 2000,
+        title="T" * 2000,
+        watches=[{"query": "q" * 90}, {"query": "w" * 90}],
+    )
+    text = telegram.offer_message(offer)
+    assert len(text) <= telegram.CAPTION_LIMIT
+    assert text.endswith("Apri l'offerta su IKEA</a>")
+    assert text.count("<b>") == text.count("</b>")
+
+
+def test_overlong_messages_are_refused_not_cut():
+    fake = FakeTelegram()
+
+    async def go():
+        async with fake.client() as bot:
+            await bot.send_message("42", "x" * (telegram.MESSAGE_LIMIT + 1))
+
+    with pytest.raises(TelegramError, match="longer than"):
+        run(go())
+    assert fake.calls == []

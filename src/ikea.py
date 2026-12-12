@@ -36,7 +36,8 @@ IKEA_ORIGIN = "https://www.ikea.com/"
 RETRYABLE_STATUSES = frozenset({429, 500, 502, 503, 504})
 MAX_BACKOFF_SECONDS = 60.0
 MAX_RETRY_AFTER_SECONDS = 120.0
-MAX_STORES_PER_SEARCH = 100
+# Stores per request (a country has a few dozen; longer lists are split).
+MAX_STORES_PER_SEARCH = 50
 MAX_RESPONSE_BYTES = 10 * 1024 * 1024
 
 
@@ -293,6 +294,11 @@ class IkeaClient:
                     attempt += 1
                     await self._sleep(delay)
                     continue
+                except httpx.HTTPError as exc:  # redirect loop, bad encoding, ...
+                    metrics.observe_ikea_request(endpoint, "request_error", started)
+                    raise IkeaError(
+                        f"request to IKEA failed ({type(exc).__name__})"
+                    ) from exc
                 status = response.status_code
                 if status in RETRYABLE_STATUSES:
                     metrics.observe_ikea_request(endpoint, f"http_{status}", started)
@@ -337,12 +343,27 @@ class IkeaClient:
 
     # -- API ----------------------------------------------------------------
     async def search(self, query: str, store_ids: Sequence[str]) -> SearchResult:
-        """Every offer IKEA returns for ``query`` in ``store_ids``."""
-        stores = [str(s) for s in store_ids][:MAX_STORES_PER_SEARCH]
+        """Every offer IKEA returns for ``query`` in ``store_ids``.
+
+        Long store lists are searched in groups of
+        :data:`MAX_STORES_PER_SEARCH`; the result is truncated when any group
+        had more pages than the cap.
+        """
+        stores = list(dict.fromkeys(str(s) for s in store_ids))
         result = SearchResult()
-        if not stores:
-            return result
         seen: set[tuple[str, str]] = set()
+        for start in range(0, len(stores), MAX_STORES_PER_SEARCH):
+            group = stores[start : start + MAX_STORES_PER_SEARCH]
+            await self._search_group(query, group, result, seen)
+        return result
+
+    async def _search_group(
+        self,
+        query: str,
+        stores: list[str],
+        result: SearchResult,
+        seen: set[tuple[str, str]],
+    ) -> None:
         allowed = set(stores)
         page = 0
         while True:
@@ -374,13 +395,14 @@ class IkeaClient:
                 seen.add(key)
                 result.items.append(offer)
             total = _number(body.get("totalElements"))
-            result.total = int(total) if total is not None else result.total
+            if total is not None and page == 0:
+                result.total = (result.total or 0) + int(total)
             total_pages = _number(body.get("totalPages"))
             last = body.get("last") is True or not body["content"]
             if total_pages is not None:
                 last = last or page + 1 >= int(total_pages)
             if last:
-                return result
+                return
             page += 1
             if page >= self.max_pages:
                 result.truncated = True
@@ -390,7 +412,7 @@ class IkeaClient:
                     self.max_pages,
                     self.max_pages,
                 )
-                return result
+                return
 
     async def stores(self) -> list[dict[str, Any]]:
         """The store list of the configured IKEA site, sorted by name."""

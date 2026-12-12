@@ -25,6 +25,7 @@ import logging
 import math
 import os
 import re
+from urllib.parse import urlsplit, urlunsplit
 
 from . import __version__
 
@@ -214,6 +215,28 @@ IKEA_MAX_PAGES: int = env_int("IKEA_MAX_PAGES", 10, minimum=1, maximum=100)
 IKEA_PROXY: str | None = env_str("IKEA_PROXY")
 
 
+def redact_url(url: str) -> str:
+    """``url`` without its password (``http://user:***@host:3128``)."""
+    parts = urlsplit(url)
+    if parts.password is None:
+        return url
+    netloc = parts.netloc.replace(f":{parts.password}@", ":***@", 1)
+    return urlunsplit(parts._replace(netloc=netloc))
+
+
+def proxy_password() -> str | None:
+    """The password of IKEA_PROXY (to redact it from logs)."""
+    return urlsplit(IKEA_PROXY).password if IKEA_PROXY else None
+
+
+if IKEA_PROXY and urlsplit(IKEA_PROXY).scheme.lower() not in ("http", "https"):
+    CONFIG_WARNINGS.append(
+        f"IKEA_PROXY={redact_url(IKEA_PROXY)!r} is not an http(s):// URL;"
+        " ignoring it (requests to IKEA go direct)"
+    )
+    IKEA_PROXY = None
+
+
 def offers_url() -> str:
     return IKEA_OFFERS_URL.format(country=IKEA_COUNTRY, language=IKEA_LANGUAGE)
 
@@ -330,10 +353,6 @@ def validate() -> list[str]:
         problems.append(
             "TELEGRAM_BOT_TOKEN is not set: offers are recorded but no notification"
             " is sent"
-        )
-    if IKEA_PROXY and not IKEA_PROXY.lower().startswith(("http://", "https://")):
-        problems.append(
-            f"IKEA_PROXY={IKEA_PROXY!r} is not an http(s):// URL: requests will fail"
         )
     return problems
 

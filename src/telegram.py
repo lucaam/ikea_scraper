@@ -137,6 +137,10 @@ class TelegramClient:
                 attempt += 1
                 await self._sleep(delay)
                 continue
+            except httpx.HTTPError as exc:  # redirect loop, bad encoding, ...
+                raise TelegramError(
+                    f"request to Telegram failed ({type(exc).__name__})"
+                ) from None
             try:
                 body = response.json()
             except ValueError:
@@ -183,7 +187,7 @@ class TelegramClient:
             "sendMessage",
             {
                 "chat_id": chat_id,
-                "text": text[:MESSAGE_LIMIT],
+                "text": _fit(text, MESSAGE_LIMIT),
                 "parse_mode": "HTML",
                 "link_preview_options": {"is_disabled": True},
             },
@@ -198,7 +202,7 @@ class TelegramClient:
             {
                 "chat_id": chat_id,
                 "photo": photo_url,
-                "caption": caption[:CAPTION_LIMIT],
+                "caption": _fit(caption, CAPTION_LIMIT),
                 "parse_mode": "HTML",
             },
         )
@@ -218,6 +222,13 @@ class TelegramClient:
                     raise
                 logger.info("Telegram refused the photo (%s): sending text only", exc)
         return await self.send_message(chat_id, text)
+
+
+def _fit(text: str, limit: int) -> str:
+    """``text`` when it fits; HTML is never cut (Telegram would refuse it)."""
+    if len(text) > limit:
+        raise TelegramError(f"message longer than {limit} characters")
+    return text
 
 
 def _message_id(result: Any) -> int | None:
@@ -255,18 +266,22 @@ def offer_message(
     kind: str = "new",
     old_price: float | None = None,
 ) -> str:
-    """The text of a "new offer" or "price drop" message (fits a caption)."""
+    """The text of a "new offer" or "price drop" message (fits a caption).
+
+    Every field is shortened before it is escaped, and optional lines are
+    dropped whole until the message fits: the HTML is never cut.
+    """
     currency = offer.get("currency")
     price = offer.get("price")
     original = offer.get("original_price")
-    lines: list[str] = []
-    if kind == "price_drop":
-        lines.append("📉 <b>Prezzo ribassato</b>")
-    else:
-        lines.append("🎉 <b>Nuova offerta</b>")
-    title = f"<b>{_e(offer.get('title') or '?')}</b>"
+    header = (
+        "📉 <b>Prezzo ribassato</b>"
+        if kind == "price_drop"
+        else "🎉 <b>Nuova offerta</b>"
+    )
+    title = f"<b>{_e(_shorten(str(offer.get('title') or '?'), 120))}</b>"
     description = _shorten(offer.get("description"), 160)
-    lines.append(f"{title} — {_e(description)}" if description else title)
+    name_line = f"{title} — {_e(description)}" if description else title
     price_line = f"💶 <b>{_e(format_price(price, currency))}</b>"
     if kind == "price_drop" and old_price is not None:
         price_line += f" (prima {_e(format_price(old_price, currency))})"
@@ -277,34 +292,41 @@ def offer_message(
     ):
         percent = round((1 - price / original) * 100)
         price_line += f" · <s>{_e(format_price(original, currency))}</s> −{percent}%"
-    lines.append(price_line)
-    store = offer.get("store_name") or offer.get("store_id")
-    if store:
-        lines.append(f"🏪 {_e(store)}")
+    store = _shorten(str(offer.get("store_name") or offer.get("store_id") or ""), 80)
     details = [
-        offer.get("reason"),
+        _shorten(offer.get("reason"), 80),
         CONDITIONS.get(str(offer.get("condition") or "")),
         "In scatola" if offer.get("in_box") else None,
     ]
     details_text = " · ".join(str(item) for item in details if item)
-    if details_text:
-        lines.append(f"🏷️ {_e(details_text)}")
     info = _shorten(offer.get("additional_info"), 200)
-    if info:
-        lines.append(f"ℹ️ {_e(info)}")
     watches = offer.get("watches") or []
     queries = sorted({str(w.get("query")) for w in watches if w.get("query")})
-    if queries:
-        lines.append(f"🔎 {_e(', '.join(queries))}")
     url = offer.get("url")
-    if url:
-        lines.append(
-            f'<a href="{html.escape(str(url), quote=True)}">Apri l\'offerta su IKEA</a>'
-        )
-    text = "\n".join(lines)
-    if len(text) > CAPTION_LIMIT:  # very long titles: drop the optional lines
-        text = "\n".join(line for line in lines if not line.startswith(("ℹ️", "🔎")))
-    return text[:CAPTION_LIMIT]
+    link = (
+        f'<a href="{html.escape(str(url), quote=True)}">Apri l\'offerta su IKEA</a>'
+        if url and len(str(url)) <= 512
+        else None
+    )
+    # (line, optional): the optional ones go first when the text is too long.
+    lines: list[tuple[str | None, int]] = [
+        (header, 0),
+        (name_line, 0),
+        (price_line, 0),
+        (f"🏪 {_e(store)}" if store else None, 0),
+        (f"🏷️ {_e(details_text)}" if details_text else None, 2),
+        (f"ℹ️ {_e(info)}" if info else None, 3),
+        (f"🔎 {_e(_shorten(', '.join(queries), 120))}" if queries else None, 4),
+        (link, 1),
+    ]
+    present = [(line, rank) for line, rank in lines if line]
+    for drop in (None, 4, 3, 2, 1):
+        if drop is not None:
+            present = [(line, rank) for line, rank in present if rank != drop]
+        text = "\n".join(line for line, _rank in present)
+        if len(text) <= CAPTION_LIMIT:
+            return text
+    return header  # unreachable with the limits above
 
 
 def summary_message(offers: Sequence[Mapping[str, Any]], *, total: int) -> str:
@@ -324,7 +346,7 @@ def summary_message(offers: Sequence[Mapping[str, Any]], *, total: int) -> str:
             break
         lines.append(f"• {label}")
     lines.append("Le trovi tutte nella console, sezione Offerte.")
-    return "\n".join(lines)[:MESSAGE_LIMIT]
+    return "\n".join(lines)
 
 
 def test_message(version: str) -> str:

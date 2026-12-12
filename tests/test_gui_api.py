@@ -614,7 +614,9 @@ def test_notifications_list_and_filters(client, watch_id):
 
 def test_recipient_crud_and_test_message(client):
     heartbeat(env_recipients=["-100123"], telegram_configured=True)
-    created = client.post("/api/recipients", json={"chat_id": " 42 ", "label": "Telefono"})
+    created = client.post(
+        "/api/recipients", json={"chat_id": " 42 ", "label": "Telefono"}
+    )
     assert created.status_code == 201
     recipient = created.json()["recipient"]
     assert recipient["chat_id"] == "42" and recipient["source"] == "console"

@@ -1442,6 +1442,13 @@ def update_watch(watch_id: int, *, actor: str | None, **fields: Any) -> bool:
         conn.execute(
             f"UPDATE watches SET {', '.join(assignments)} WHERE id = ?", params
         )
+        if changes.get("enabled") == 0:
+            # A disabled watch is not searched: its offers are not "available".
+            conn.execute(
+                "UPDATE watch_matches SET active = 0, ended_at = ?"
+                " WHERE watch_id = ? AND active = 1",
+                (now, int(watch_id)),
+            )
         shown = {
             key: (_loads(value) if key == "store_ids" else value)
             for key, value in changes.items()
@@ -1665,6 +1672,9 @@ class WatchScanOutcome:
     back: list[int] = field(default_factory=list)  # offers seen again
     ended: int = 0  # matches that stopped matching
     gone_candidates: list[int] = field(default_factory=list)
+    # The watch was deleted or its criteria edited while the scan ran: the
+    # results answer the old criteria, so no match was recorded or ended.
+    stale: bool = False
 
 
 def _offer_key(item: Mapping[str, Any]) -> tuple[str, str]:
@@ -1798,6 +1808,33 @@ def apply_watch_scan(
     listed_keys = {_offer_key(item) for item in items}
     outcome = WatchScanOutcome(items=len(items))
     with write() as conn:
+        current = conn.execute(
+            "SELECT criteria_changed_at FROM watches WHERE id = ?", (watch_id,)
+        ).fetchone()
+        if current is None or str(current["criteria_changed_at"]) != str(
+            watch.get("criteria_changed_at")
+        ):
+            # Deleted or edited after the scan read it: refresh the offers
+            # already known, record the result, touch no match.
+            outcome.stale = True
+            for item in items:
+                _upsert_offer(conn, item, now, outcome, create=False)
+            if run_id is not None:
+                reason = "deleted" if current is None else "changed"
+                _insert_scan_result(
+                    conn,
+                    run_id,
+                    {**watch, "id": None if current is None else watch_id},
+                    store_ids,
+                    outcome,
+                    {
+                        **result,
+                        "status": ResultStatus.SKIPPED,
+                        "error": f"the product was {reason} during the scan",
+                    },
+                    now,
+                )
+            return outcome
         matched_ids: set[int] = set()
         for item in items:
             key = _offer_key(item)
@@ -1840,16 +1877,19 @@ def apply_watch_scan(
                 )
         outcome.matches = len(matched_ids)
         if complete and store_ids:
-            # Criteria changed since a match was last confirmed (new query,
-            # stores or price): an offer the new search does not list was not
-            # necessarily sold, so it is not a gone candidate.
+            # Every active match of this watch that the search did not
+            # confirm ends: also those in stores no longer searched (removed
+            # from the watch, or disabled). Only an offer of a searched store
+            # that the search did not even list may have been sold, and only
+            # if the match was confirmed under the current criteria (a new
+            # query, price or store list does not mean "sold").
             criteria_at = str(watch.get("criteria_changed_at") or "")
+            searched = {str(s) for s in store_ids}
             active = conn.execute(
-                f"SELECT m.offer_id, m.last_matched_at, o.store_id, o.ikea_id"
-                f" FROM watch_matches m"
-                f" JOIN offers o ON o.id = m.offer_id WHERE m.watch_id = ?"
-                f" AND m.active = 1 AND o.store_id IN ({_marks(len(store_ids))})",
-                (watch_id, *[str(s) for s in store_ids]),
+                "SELECT m.offer_id, m.last_matched_at, o.store_id, o.ikea_id"
+                " FROM watch_matches m JOIN offers o ON o.id = m.offer_id"
+                " WHERE m.watch_id = ? AND m.active = 1",
+                (watch_id,),
             ).fetchall()
             for row in active:
                 if int(row["offer_id"]) in matched_ids:
@@ -1860,8 +1900,10 @@ def apply_watch_scan(
                     (now, watch_id, row["offer_id"]),
                 )
                 outcome.ended += 1
-                if (row["store_id"], row["ikea_id"]) not in listed_keys and (
-                    str(row["last_matched_at"]) >= criteria_at
+                if (
+                    str(row["store_id"]) in searched
+                    and (row["store_id"], row["ikea_id"]) not in listed_keys
+                    and str(row["last_matched_at"]) >= criteria_at
                 ):
                     outcome.gone_candidates.append(int(row["offer_id"]))
         status = str(result.get("status") or ResultStatus.OK)
@@ -1918,15 +1960,32 @@ def record_failed_search(
     store_ids: Sequence[str],
     result: Mapping[str, Any],
 ) -> None:
-    """A search that failed or was skipped: its result row, nothing else."""
+    """A search that failed or was skipped: its result row.
+
+    A skipped search (no enabled store left for the watch) also ends the
+    watch's active matches: none of its offers is in a store it covers.
+    """
     now = _utc_now()
+    status = str(result.get("status") or ResultStatus.ERROR)
     with write() as conn:
-        conn.execute(
-            "UPDATE watches SET last_scan_at = ?, last_scan_status = ? WHERE id = ?",
-            (now, str(result.get("status") or ResultStatus.ERROR), watch.get("id")),
-        )
+        exists = conn.execute(
+            "SELECT 1 FROM watches WHERE id = ?", (watch.get("id"),)
+        ).fetchone()
+        if exists is not None:
+            conn.execute(
+                "UPDATE watches SET last_scan_at = ?, last_scan_status = ?"
+                " WHERE id = ?",
+                (now, status, watch.get("id")),
+            )
+            if status == ResultStatus.SKIPPED:
+                conn.execute(
+                    "UPDATE watch_matches SET active = 0, ended_at = ?"
+                    " WHERE watch_id = ? AND active = 1",
+                    (now, watch.get("id")),
+                )
         if run_id is not None:
-            _insert_scan_result(conn, run_id, watch, store_ids, None, result, now)
+            row_watch = watch if exists is not None else {**watch, "id": None}
+            _insert_scan_result(conn, run_id, row_watch, store_ids, None, result, now)
 
 
 def mark_gone(offer_ids: Iterable[int], *, not_seen_since: str) -> list[int]:

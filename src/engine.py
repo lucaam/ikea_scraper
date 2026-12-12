@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import sqlite3
 import time
 from collections.abc import Callable, Mapping, Sequence
 from typing import Any
@@ -41,6 +42,32 @@ MAX_PRICE_DROP_MESSAGES_PER_SCAN = 10
 MESSAGE_PAUSE_SECONDS = 1.0
 
 ProgressCallback = Callable[[int, int, Mapping[str, Any] | None], None]
+# Retries of the write that closes a scan ("database is locked" on NFS).
+FINISH_ATTEMPTS = 5
+FINISH_RETRY_SECONDS = 2.0
+
+
+async def retry_db(fn: Callable[..., Any], /, *args: Any, **kwargs: Any) -> Any:
+    """``await db.aio(fn, ...)``, retried on ``sqlite3.OperationalError``.
+
+    For the writes that close a scan or a command: without them the row
+    stays ``running`` until the next restart.
+    """
+    for attempt in range(1, FINISH_ATTEMPTS + 1):
+        try:
+            return await db.aio(fn, *args, **kwargs)
+        except sqlite3.OperationalError as exc:
+            if attempt == FINISH_ATTEMPTS:
+                raise
+            logger.warning(
+                "%s failed (%s): retry %d/%d",
+                getattr(fn, "__name__", "db call"),
+                exc,
+                attempt,
+                FINISH_ATTEMPTS - 1,
+            )
+            await asyncio.sleep(FINISH_RETRY_SECONDS * attempt)
+    return None
 
 
 class Notifier:
@@ -53,11 +80,15 @@ class Notifier:
         *,
         pause: float = MESSAGE_PAUSE_SECONDS,
         sleep: Callable[[float], Any] = asyncio.sleep,
+        on_activity: Callable[[], None] | None = None,
     ) -> None:
         self.bot = bot
         self.env_chat_ids = tuple(env_chat_ids)
         self.pause = pause
         self._sleep = sleep
+        # Called before every message: sending can take minutes, and the
+        # scanner's liveness check must see it as progress.
+        self.on_activity = on_activity
 
     async def recipients(self) -> list[str]:
         """Enabled console recipients, then the environment ones (no duplicates)."""
@@ -138,6 +169,8 @@ class Notifier:
         run_id: int | None,
     ) -> bool:
         assert self.bot is not None
+        if self.on_activity is not None:
+            self.on_activity()
         try:
             message_id = await self.bot.send_offer(chat_id, text, photo_url=photo_url)
         except TelegramError as exc:
@@ -306,7 +339,7 @@ class ScanEngine:
         except Exception as exc:
             logger.exception("Scan %d failed", run_id)
             error = f"unexpected error: {type(exc).__name__}: {exc}"
-        await db.aio(
+        await retry_db(
             db.finish_scan, run_id, status=status, counters=counters, error=error
         )
         duration = time.monotonic() - started

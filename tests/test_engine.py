@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import sqlite3
 
 import pytest
 
@@ -330,3 +331,39 @@ def test_test_message(stores):
 
     with pytest.raises(RuntimeError):
         run(no_bot())
+
+
+def test_finish_is_retried_when_the_database_is_busy(stores, monkeypatch):
+    calls = {"n": 0}
+    original = db.finish_scan
+
+    def flaky(*args, **kwargs):
+        calls["n"] += 1
+        if calls["n"] < 3:
+            raise sqlite3.OperationalError("database is locked")
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(db, "finish_scan", flaky)
+    monkeypatch.setattr(engine, "FINISH_RETRY_SECONDS", 0.0)
+    result = run(scan(FakeIkea()))
+    assert calls["n"] == 3 and db.get_scan(result["run_id"])["status"] == "done"
+
+
+def test_sending_counts_as_activity(stores):
+    db.create_watch("billy", actor="t")
+    fake = FakeIkea([raw_offer(1, "456", "BILLY"), raw_offer(2, "456", "BILLY")])
+    bot = FakeTelegram()
+    beats = []
+
+    async def go():
+        client = bot.client()
+        async with fake.client() as ikea:
+            db.create_recipient("42", actor="t")
+            notifier = engine.Notifier(
+                client, pause=0, on_activity=lambda: beats.append(1)
+            )
+            await engine.ScanEngine(ikea, notifier).run(db.start_scan("schedule"))
+        await client.aclose()
+
+    run(go())
+    assert len(beats) == 2

@@ -20,6 +20,14 @@ name: ikea-scraper
 x-app: &app
   image: ${IKS_IMAGE:-ghcr.io/lucaam/ikea_scraper:latest}
   restart: unless-stopped
+  # The same hardening as the Helm chart: only /app/data (the volume) and
+  # /tmp are writable, no capability, no privilege escalation.
+  read_only: true
+  tmpfs:
+    - /tmp
+  cap_drop: [ALL]
+  security_opt:
+    - no-new-privileges:true
   volumes:
     - data:/app/data
 

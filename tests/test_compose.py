@@ -127,3 +127,12 @@ def test_every_compose_setting_exists():
                 or f'"{variable}"' in gui_auth
                 or variable in known
             ), f"{name}: {variable}"
+
+
+def test_containers_are_hardened_like_the_chart():
+    for name in ("scanner", "gui"):
+        service = compose_services()[name]
+        assert service["read_only"] is True
+        assert service["cap_drop"] == ["ALL"]
+        assert "no-new-privileges:true" in service["security_opt"]
+        assert "/tmp" in service["tmpfs"]

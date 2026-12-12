@@ -550,3 +550,130 @@ def test_users_and_sessions():
     ]
     assert db.get_gui_session("hash") is None
     assert db.delete_user(uid, actor="a")
+
+
+# -- regressions found in review -------------------------------------------------
+def test_watch_deleted_during_a_scan_is_recorded_not_fatal(store):
+    snapshot = db.get_watch(db.create_watch("billy", actor="a"))
+    run = db.start_scan("schedule")
+    db.delete_watch(snapshot["id"], actor="a")
+    outcome = db.apply_watch_scan(
+        run_id=run["id"],
+        watch=snapshot,
+        store_ids=["456"],
+        items=[item(1)],
+        matched=[("456", "1")],
+        complete=True,
+        result={"status": "ok"},
+    )
+    assert outcome.stale and outcome.new_matches == []
+    db.record_failed_search(
+        run_id=run["id"],
+        watch=snapshot,
+        store_ids=["456"],
+        result={"status": "error", "error": "x"},
+    )
+    results = db.get_scan(run["id"])["results"]
+    assert [(r["watch_id"], r["status"]) for r in results] == [
+        (None, "skipped"),
+        (None, "error"),
+    ]
+    assert db.count_offers(db.OfferFilters(status="all")) == 0
+
+
+def test_criteria_edited_during_a_scan_do_not_record_old_matches(store):
+    watch_id = db.create_watch("divano", actor="a")
+    snapshot = db.get_watch(watch_id)
+    db.apply_watch_scan(
+        run_id=None,
+        watch=snapshot,
+        store_ids=["456"],
+        items=[item(1, title="DIVANO")],
+        matched=[("456", "1")],
+        complete=True,
+        result={},
+    )
+    db.update_watch(watch_id, query="divano letto", actor="a")  # mid-scan edit
+    outcome = db.apply_watch_scan(
+        run_id=None,
+        watch=snapshot,
+        store_ids=["456"],
+        items=[item(1, title="DIVANO")],
+        matched=[("456", "1")],
+        complete=True,
+        result={},
+    )
+    assert outcome.stale
+    # the next scan (new criteria) does not list it: ended, but not sold
+    fresh = db.get_watch(watch_id)
+    outcome = db.apply_watch_scan(
+        run_id=None,
+        watch=fresh,
+        store_ids=["456"],
+        items=[],
+        matched=[],
+        complete=True,
+        result={},
+    )
+    assert outcome.ended == 1 and outcome.gone_candidates == []
+
+
+def test_matches_in_stores_no_longer_searched_end_without_being_gone(store):
+    db.set_store_enabled("233", True, actor="a")
+    watch_id = db.create_watch("billy", store_ids=["456", "233"], actor="a")
+    watch = db.get_watch(watch_id)
+    db.apply_watch_scan(
+        run_id=None,
+        watch=watch,
+        store_ids=["456", "233"],
+        items=[item(1), item(2, store="233")],
+        matched=[("456", "1"), ("233", "2")],
+        complete=True,
+        result={},
+    )
+    db.set_store_enabled("233", False, actor="a")
+    outcome = db.apply_watch_scan(
+        run_id=None,
+        watch=watch,
+        store_ids=["456"],
+        items=[item(1)],
+        matched=[("456", "1")],
+        complete=True,
+        result={},
+    )
+    assert outcome.ended == 1 and outcome.gone_candidates == []
+    assert [o["store_id"] for o in db.list_offers()] == ["456"]
+
+
+def test_disabled_or_storeless_watches_stop_listing_their_offers(store):
+    watch_id = db.create_watch("billy", actor="a")
+    watch = db.get_watch(watch_id)
+    db.apply_watch_scan(
+        run_id=None,
+        watch=watch,
+        store_ids=["456"],
+        items=[item(1)],
+        matched=[("456", "1")],
+        complete=True,
+        result={},
+    )
+    assert db.update_watch(watch_id, enabled=False, actor="a")
+    assert db.count_offers() == 0
+    assert db.update_watch(watch_id, enabled=True, actor="a")
+    db.apply_watch_scan(
+        run_id=None,
+        watch=db.get_watch(watch_id),
+        store_ids=["456"],
+        items=[item(1)],
+        matched=[("456", "1")],
+        complete=True,
+        result={},
+    )
+    assert db.count_offers() == 1 and db.pending_new_offers()  # never announced yet
+    db.record_failed_search(
+        run_id=None,
+        watch=db.get_watch(watch_id),
+        store_ids=[],
+        result={"status": "skipped"},
+    )
+    assert db.count_offers() == 0

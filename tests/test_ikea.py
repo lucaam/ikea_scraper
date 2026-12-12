@@ -304,3 +304,39 @@ def test_retry_after_parsing():
         ikea._retry_after(httpx.Response(429, headers={"Retry-After": "soon"})) is None
     )
     assert ikea._retry_after(httpx.Response(429)) is None
+
+
+def test_long_store_lists_are_searched_in_groups(monkeypatch):
+    monkeypatch.setattr(ikea, "MAX_STORES_PER_SEARCH", 2)
+    fake = FakeIkea(
+        [
+            raw_offer(1, "456", "BILLY"),
+            raw_offer(2, "233", "BILLY"),
+            raw_offer(3, "704", "BILLY"),
+        ]
+    )
+
+    async def go():
+        async with fake.client() as client:
+            return await client.search("billy", ["456", "233", "704", "456"])
+
+    result = run(go())
+    assert sorted(o["ikea_id"] for o in result.items) == ["1", "2", "3"]
+    assert [params(r)["stores"] for r in fake.requests] == ["456,233", "704"]
+    assert result.total == 3 and not result.truncated
+
+
+def test_other_httpx_errors_become_ikea_errors():
+    def handler(request):
+        raise httpx.TooManyRedirects("loop", request=request)
+
+    async def go():
+        async with ikea.IkeaClient(
+            stores_url="https://ikea.test/s",
+            transport=httpx.MockTransport(handler),
+            request_delay=0,
+        ) as client:
+            await client.stores()
+
+    with pytest.raises(IkeaError, match="TooManyRedirects"):
+        run(go())
