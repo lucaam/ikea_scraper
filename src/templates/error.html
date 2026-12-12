@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="it" data-bs-theme="light">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light dark">
+    <title>$title · Console IKS</title>
+    <link rel="icon" type="image/svg+xml" href="static/favicon.svg?v=$asset_version">
+    <script src="static/theme.js?v=$asset_version"></script>
+    <link rel="stylesheet" href="static/vendor/bootstrap/bootstrap.min.css?v=$asset_version">
+    <link rel="stylesheet" href="static/app.css?v=$asset_version">
+  </head>
+  <body class="iks-auth-page">
+    <main class="iks-auth-card" aria-labelledby="pageTitle">
+      <div class="iks-auth-brand">
+        <span class="iks-logo" aria-hidden="true">IKS</span>
+        <div>
+          <p class="iks-auth-title">Console di amministrazione</p>
+          <p class="iks-auth-subtitle">IKEA Scraper</p>
+        </div>
+      </div>
+      <div class="iks-auth-error" role="alert">
+        <h1 id="pageTitle" class="h5 mb-2">$title</h1>
+        <p class="mb-0">$message</p>
+      </div>
+      <div class="d-flex flex-wrap gap-2 mt-4">
+        <a class="btn btn-primary" href="login">Riprova l'accesso</a>
+        $token_login
+        <a class="btn btn-outline-secondary" href="./">Torna alla console</a>
+      </div>
+    </main>
+  </body>
+</html>

@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="it" data-bs-theme="light" data-asset-version="__ASSET_VERSION__" data-views="__VIEW_MODULES__">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light dark">
+    <title>Console · IKEA Scraper</title>
+    <link rel="icon" type="image/svg+xml" href="static/favicon.svg?v=__ASSET_VERSION__">
+    <script src="static/theme.js?v=__ASSET_VERSION__"></script>
+    <link rel="stylesheet" href="static/vendor/bootstrap/bootstrap.min.css?v=__ASSET_VERSION__">
+    <link rel="stylesheet" href="static/vendor/bootstrap-icons/bootstrap-icons.min.css?v=__ASSET_VERSION__">
+    <link rel="stylesheet" href="static/app.css?v=__ASSET_VERSION__">
+    <script src="static/vendor/chart.js/chart.umd.min.js?v=__ASSET_VERSION__" defer></script>
+    <script type="module" src="static/app.js?v=__ASSET_VERSION__"></script>
+  </head>
+  <body>
+    <a class="iks-skip visually-hidden-focusable" href="#main">Vai al contenuto</a>
+
+    <noscript>
+      <div class="alert alert-warning m-3">
+        Questa console richiede JavaScript. Senza JavaScript puoi solo accedere
+        (<a href="login">pagina di accesso</a>, oppure <a href="login?method=token">token
+        amministratore</a> se configurato) e usare le API JSON.
+      </div>
+    </noscript>
+
+    <div id="boot" class="iks-boot" role="status">
+      <span class="spinner-border spinner-border-sm" aria-hidden="true"></span>
+      <span id="bootText">Caricamento della console…</span>
+    </div>
+
+    <!-- Login (SPA): token form and/or OAuth button -->
+    <div id="loginScreen" class="iks-auth-page" hidden>
+      <div class="iks-auth-corner iks-menu">
+        <button type="button" class="btn btn-sm iks-icon-btn" data-theme-menu-button
+                aria-haspopup="menu" aria-expanded="false" aria-controls="authThemeMenu" aria-label="Tema">
+          <i class="bi bi-circle-half" aria-hidden="true" data-theme-icon></i>
+        </button>
+        <ul id="authThemeMenu" class="iks-menu-list iks-menu-end" role="menu" aria-label="Tema" hidden>
+          <li role="none"><button type="button" role="menuitemradio" aria-checked="false" data-theme-value="light"><i class="bi bi-sun" aria-hidden="true"></i> Chiaro</button></li>
+          <li role="none"><button type="button" role="menuitemradio" aria-checked="false" data-theme-value="dark"><i class="bi bi-moon-stars" aria-hidden="true"></i> Scuro</button></li>
+          <li role="none"><button type="button" role="menuitemradio" aria-checked="false" data-theme-value="auto"><i class="bi bi-circle-half" aria-hidden="true"></i> Automatico (sistema)</button></li>
+        </ul>
+      </div>
+      <main class="iks-auth-card" aria-labelledby="loginTitle">
+        <div class="iks-auth-brand">
+          <span class="iks-logo" aria-hidden="true">IKS</span>
+          <div>
+            <h1 id="loginTitle" class="iks-auth-title">Console di amministrazione</h1>
+            <p class="iks-auth-subtitle">IKEA Scraper · offerte dell'angolo Seconda vita</p>
+          </div>
+        </div>
+        <div id="loginMessage" class="alert alert-info" role="status" hidden></div>
+        <a id="oauthLoginBtn" class="btn btn-primary w-100 mb-3" href="login" hidden>
+          <i class="bi bi-box-arrow-in-right" aria-hidden="true"></i> Accedi con OAuth
+        </a>
+        <form id="tokenForm" novalidate hidden>
+          <input class="d-none" type="text" name="username" value="admin" autocomplete="username" tabindex="-1" aria-hidden="true">
+          <label class="form-label" for="tokenInput">Token amministratore</label>
+          <div class="input-group">
+            <input id="tokenInput" class="form-control" type="password" autocomplete="current-password" required aria-describedby="tokenError">
+            <button id="tokenToggle" class="btn btn-outline-secondary" type="button" aria-pressed="false" aria-controls="tokenInput">Mostra</button>
+          </div>
+          <div id="tokenError" class="iks-form-error" role="alert" hidden></div>
+          <button id="tokenSubmit" class="btn btn-primary w-100 mt-3" type="submit">Accedi</button>
+        </form>
+        <p id="noLoginMethod" class="iks-form-error mb-0" hidden>
+          Nessun metodo di accesso è configurato sul server (ADMIN_TOKEN oppure OAuth).
+        </p>
+      </main>
+    </div>
+
+    <!-- Authenticated, but not an administrator -->
+    <div id="notAdminScreen" class="iks-auth-page" hidden>
+      <main class="iks-auth-card" aria-labelledby="notAdminTitle">
+        <div class="iks-auth-brand">
+          <span class="iks-logo" aria-hidden="true">IKS</span>
+          <div>
+            <h1 id="notAdminTitle" class="iks-auth-title">Privilegi insufficienti</h1>
+            <p class="iks-auth-subtitle">Console di amministrazione</p>
+          </div>
+        </div>
+        <p id="notAdminText" class="mb-2">Sei autenticato ma non sei amministratore.</p>
+        <p class="small text-body-secondary">
+          Chiedi a un amministratore di assegnarti il ruolo "Amministratore" (sezione Accessi)
+          o di aggiungerti a un gruppo amministratore del provider di identità.
+        </p>
+        <div class="d-flex flex-wrap gap-2">
+          <button id="recheckBtn" type="button" class="btn btn-primary">Ricontrolla</button>
+          <button id="notAdminLogoutBtn" type="button" class="btn btn-outline-secondary">Esci</button>
+        </div>
+      </main>
+    </div>
+
+    <!-- The console -->
+    <div id="app" class="iks-shell" hidden>
+      <header class="iks-topbar">
+        <button id="navToggle" type="button" class="btn iks-icon-btn iks-nav-toggle" aria-label="Apri il menu" aria-controls="navDrawer" aria-expanded="false">
+          <i class="bi bi-list" aria-hidden="true"></i>
+        </button>
+        <a class="iks-brand" href="#/overview">
+          <span class="iks-logo" aria-hidden="true">IKS</span>
+          <span class="iks-brand-text">IKEA Scraper</span>
+        </a>
+        <form id="globalSearch" class="iks-search" role="search">
+          <label class="visually-hidden" for="globalSearchInput">Cerca un'offerta</label>
+          <i class="bi bi-search iks-search-icon" aria-hidden="true"></i>
+          <input id="globalSearchInput" class="form-control form-control-sm" type="search" maxlength="100"
+                 placeholder="Cerca un'offerta: nome, descrizione o #id…" title="#123 apre l'offerta 123; il resto cerca tra le offerte" autocomplete="off" aria-keyshortcuts="/">
+        </form>
+        <div class="iks-topbar-spacer"></div>
+        <span id="scannerPill" class="iks-pill tone-secondary">
+          <span class="iks-pill-dot" aria-hidden="true"></span><span class="iks-pill-text">Scanner…</span>
+        </span>
+        <span id="livePill" class="iks-pill tone-secondary">
+          <span class="iks-pill-dot" aria-hidden="true"></span><span class="iks-pill-text">Connessione…</span>
+        </span>
+        <button id="refreshBtn" type="button" class="btn iks-icon-btn" aria-label="Aggiorna" title="Aggiorna">
+          <i class="bi bi-arrow-clockwise" aria-hidden="true"></i>
+        </button>
+        <div class="iks-menu">
+          <button id="themeMenuBtn" type="button" class="btn iks-icon-btn" data-theme-menu-button
+                  aria-haspopup="menu" aria-expanded="false" aria-controls="themeMenu" aria-label="Tema" title="Tema">
+            <i class="bi bi-circle-half" aria-hidden="true" data-theme-icon></i>
+          </button>
+          <ul id="themeMenu" class="iks-menu-list iks-menu-end" role="menu" aria-label="Tema" hidden>
+            <li role="none"><button type="button" role="menuitemradio" aria-checked="false" data-theme-value="light"><i class="bi bi-sun" aria-hidden="true"></i> Chiaro</button></li>
+            <li role="none"><button type="button" role="menuitemradio" aria-checked="false" data-theme-value="dark"><i class="bi bi-moon-stars" aria-hidden="true"></i> Scuro</button></li>
+            <li role="none"><button type="button" role="menuitemradio" aria-checked="false" data-theme-value="auto"><i class="bi bi-circle-half" aria-hidden="true"></i> Automatico (sistema)</button></li>
+          </ul>
+        </div>
+        <button id="privacyToggle" type="button" class="btn iks-icon-btn" aria-pressed="false" aria-label="Modalità riservata"
+                title="Modalità riservata: sfoca i dati personali (chat, e-mail) quando condividi lo schermo (non è una protezione)">
+          <i class="bi bi-eye-slash" aria-hidden="true"></i>
+        </button>
+        <div class="iks-menu">
+          <button id="userMenuBtn" type="button" class="btn btn-sm iks-user-btn" aria-expanded="false" aria-controls="userMenu">
+            <i class="bi bi-person-circle" aria-hidden="true"></i>
+            <span id="userMenuName" class="iks-user-name">Utente</span>
+            <i class="bi bi-chevron-down small" aria-hidden="true"></i>
+          </button>
+          <div id="userMenu" class="iks-menu-list iks-menu-end iks-user-menu" hidden>
+            <p id="userName" class="iks-user-menu-name"></p>
+            <p id="userAuth" class="iks-user-menu-meta"></p>
+            <p id="sessionInfo" class="iks-user-menu-meta" hidden></p>
+            <a class="iks-user-menu-link" href="#/access"><i class="bi bi-people" aria-hidden="true"></i> Sessioni attive</a>
+            <button id="logoutBtn" type="button" class="btn btn-sm btn-outline-secondary w-100 mt-2">
+              <i class="bi bi-box-arrow-right" aria-hidden="true"></i> Esci
+            </button>
+          </div>
+        </div>
+      </header>
+
+      <nav id="sidebar" class="iks-sidebar" aria-label="Sezioni">
+        <div id="navList" class="iks-nav"></div>
+        <button id="sidebarCollapse" type="button" class="btn btn-sm iks-sidebar-collapse" aria-pressed="false">
+          <i class="bi bi-chevron-double-left" aria-hidden="true"></i>
+          <span class="iks-nav-label">Comprimi il menu</span>
+        </button>
+      </nav>
+
+      <dialog id="navDrawer" class="iks-nav-drawer" aria-label="Menu">
+        <div class="iks-nav-drawer-header">
+          <span class="iks-brand"><span class="iks-logo" aria-hidden="true">IKS</span><span class="iks-brand-text">IKEA Scraper</span></span>
+          <button id="navDrawerClose" type="button" class="btn iks-icon-btn" aria-label="Chiudi il menu">
+            <i class="bi bi-x-lg" aria-hidden="true"></i>
+          </button>
+        </div>
+        <form id="drawerSearch" class="iks-search iks-search-drawer" role="search">
+          <label class="visually-hidden" for="drawerSearchInput">Cerca un'offerta</label>
+          <i class="bi bi-search iks-search-icon" aria-hidden="true"></i>
+          <input id="drawerSearchInput" class="form-control form-control-sm" type="search" maxlength="100"
+                 placeholder="Cerca un'offerta…" title="#123 apre l'offerta 123; il resto cerca tra le offerte" autocomplete="off">
+        </form>
+        <nav id="drawerNavList" class="iks-nav" aria-label="Sezioni"></nav>
+      </dialog>
+
+      <main id="main" class="iks-main" tabindex="-1">
+        <div id="banners" class="iks-banners"></div>
+        <div id="views" class="iks-views"></div>
+      </main>
+      <div id="overlays"></div>
+    </div>
+
+    <div id="toasts" class="iks-toasts" aria-live="polite"></div>
+    <div id="announcer" class="visually-hidden" aria-live="polite"></div>
+  </body>
+</html>

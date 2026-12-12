@@ -1,0 +1,2201 @@
+/*
+ * Admin console styles (served from /static: no inline styles anywhere).
+ *
+ * Colour literals appear ONLY in the two token blocks below; everything else
+ * uses the --iks-* tokens or Bootstrap's variables.
+ */
+
+/* ------------------------------------------------------------------ tokens */
+:root,
+[data-bs-theme=light] {
+  --iks-page-bg: #f4f5f7;
+  --iks-surface: #ffffff;
+  --iks-surface-2: #f8f9fa;
+  --iks-border: #dfe2e6;
+  /* boundary of inputs, selects, checkboxes, switches, chips and page links:
+     3:1 on the surface, page-bg and surface-2 (WCAG 1.4.11); --iks-border
+     stays for the card and table separators */
+  --iks-control-border: #808a95;
+  --iks-text: #1f2328;
+  --iks-text-muted: #59636e;
+  /* IKEA blue: 7:1 on the surface */
+  --iks-accent: #0058a3;
+  --iks-nav-active-bg: #e3eef8;
+  /* IKEA yellow: only as a background, with --iks-on-highlight text (14:1) */
+  --iks-highlight: #ffdb00;
+  --iks-on-highlight: #111111;
+  --iks-logo-bg: #0058a3;
+  --iks-logo-text: #ffdb00;
+  --iks-shadow-sm: 0 1px 2px rgba(16, 24, 40, .06);
+  /* chart series: 3:1 on the surface; the stacked neighbours (done / other /
+     refused / failed) and the Esiti ring pass the dataviz palette checks
+     (normal dE >= 15, colour-vision-deficiency dE >= 8). #fd7e14 refused
+     (2.57:1) and #dc3545 failed were too close once refused got darker. */
+  --iks-series-new: #0058a3;
+  --iks-series-gone: #8a939c;
+  --iks-series-notifications: #b07c00;
+  --iks-series-price: #198754;
+  --iks-cat-1: #0d6efd;
+  --iks-cat-2: #6f42c1;
+  --iks-cat-3: #d63384;
+  --iks-cat-4: #fd7e14;
+  --iks-cat-5: #20c997;
+  --iks-cat-6: #0dcaf0;
+  --iks-cat-7: #b38f00; /* "Duplicati": #e0a800 was 2.15:1 on the surface */
+  --iks-cat-8: #6c757d;
+  --iks-chart-grid: rgba(31, 35, 40, .08);
+  --iks-chart-text: #59636e;
+  --iks-backdrop: rgba(0, 0, 0, .4);
+  --iks-skeleton-a: rgba(31, 35, 40, .06);
+  --iks-skeleton-b: rgba(31, 35, 40, .12);
+  --iks-on-accent: #ffffff;
+  --iks-shadow-pop: 0 .5rem 1.5rem rgba(16, 24, 40, .14);
+  --iks-shadow-dialog: 0 1rem 3rem rgba(16, 24, 40, .22);
+
+  --bs-body-bg: var(--iks-page-bg);
+  --bs-body-color: var(--iks-text);
+  --bs-secondary-color: var(--iks-text-muted);
+  --bs-border-color: var(--iks-border);
+  /* links use the accent token in both themes (AA on the page background) */
+  --bs-link-color: var(--iks-accent);
+  --bs-link-color-rgb: 0, 88, 163;
+  --bs-link-hover-color: var(--iks-accent);
+}
+
+[data-bs-theme=dark] {
+  --iks-page-bg: #0f1216;
+  --iks-surface: #171b21;
+  --iks-surface-2: #1e232a;
+  --iks-border: #2c333c;
+  --iks-control-border: #6b7480;
+  --iks-text: #e6e8eb;
+  --iks-text-muted: #9aa4af;
+  /* IKEA blue lightened for the dark surface (7:1) */
+  --iks-accent: #6cb4f0;
+  --iks-nav-active-bg: #12283f;
+  --iks-highlight: #ffdb00;
+  --iks-on-highlight: #111111;
+  --iks-logo-bg: #0058a3;
+  --iks-logo-text: #ffdb00;
+  --iks-shadow-sm: none;
+  /* chart series, stepped for the dark surface: done / refused / failed /
+     active pass the dataviz palette checks on every pair (OKLCH L .48-.70,
+     chroma >= .10, colour-vision-deficiency dE >= 8, normal dE >= 15, 3:1 on
+     the surface); the neutral 'other' is distinct from its stack neighbours */
+  --iks-series-new: #6cb4f0;
+  --iks-series-gone: #8a939c;
+  --iks-series-notifications: #ffda6a;
+  --iks-series-price: #3db07c;
+  --iks-cat-1: #6ea8fe;
+  --iks-cat-2: #a98eda;
+  --iks-cat-3: #e685b5;
+  --iks-cat-4: #feb272;
+  --iks-cat-5: #79dfc1;
+  --iks-cat-6: #6edff6;
+  --iks-cat-7: #ffda6a;
+  --iks-cat-8: #adb5bd;
+  --iks-chart-grid: rgba(230, 232, 235, .10);
+  --iks-chart-text: #9aa4af;
+  --iks-backdrop: rgba(0, 0, 0, .55);
+  --iks-skeleton-a: rgba(230, 232, 235, .06);
+  --iks-skeleton-b: rgba(230, 232, 235, .12);
+  --iks-on-accent: #0f1216;
+  --iks-shadow-pop: 0 .5rem 1.5rem rgba(0, 0, 0, .5);
+  --iks-shadow-dialog: 0 1rem 3rem rgba(0, 0, 0, .6);
+
+  --bs-body-bg: var(--iks-page-bg);
+  --bs-body-color: var(--iks-text);
+  --bs-secondary-color: var(--iks-text-muted);
+  --bs-border-color: var(--iks-border);
+  --bs-link-color: var(--iks-accent);
+  --bs-link-color-rgb: 108, 180, 240;
+  --bs-primary: var(--iks-accent);
+}
+
+/* ------------------------------------------------------------------- base */
+
+/* Must stay (tests): author rules such as display:flex would otherwise beat
+   the browser's own [hidden] rule. */
+[hidden] {
+  display: none !important;
+}
+
+html {
+  color-scheme: light;
+}
+
+[data-bs-theme=dark] {
+  color-scheme: dark;
+}
+
+body {
+  background: var(--iks-page-bg);
+  color: var(--iks-text);
+  min-height: 100vh;
+}
+
+a,
+.btn,
+.iks-nav-link,
+.iks-chip,
+.form-control,
+.form-select {
+  transition: color .15s ease, background-color .15s ease, border-color .15s ease, box-shadow .15s ease;
+}
+
+/* Bootstrap draws these borders with --bs-border-color */
+.form-control,
+.form-select,
+.form-check-input {
+  --bs-border-color: var(--iks-control-border);
+}
+
+.iks-mono,
+code,
+pre {
+  font-family: var(--bs-font-monospace);
+  font-size: .8125rem;
+}
+
+.iks-skip {
+  position: absolute;
+  top: .5rem;
+  left: .5rem;
+  z-index: 2000;
+  padding: .5rem 1rem;
+  background: var(--iks-surface);
+  border: 1px solid var(--iks-border);
+  border-radius: var(--bs-border-radius);
+}
+
+.iks-boot {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: .75rem;
+  min-height: 100vh;
+  color: var(--iks-text-muted);
+}
+
+/* Buttons: AA text contrast in both themes (Bootstrap's defaults are below
+   4.5:1 for some of them). Primary buttons use the accent token. */
+.btn-primary {
+  --bs-btn-bg: var(--iks-accent);
+  --bs-btn-border-color: var(--iks-accent);
+  --bs-btn-disabled-bg: var(--iks-accent);
+  --bs-btn-disabled-border-color: var(--iks-accent);
+}
+
+.btn-outline-primary {
+  --bs-btn-color: var(--iks-accent);
+  --bs-btn-border-color: var(--iks-accent);
+  --bs-btn-hover-bg: var(--iks-accent);
+  --bs-btn-hover-border-color: var(--iks-accent);
+  --bs-btn-hover-color: var(--iks-on-accent);
+  --bs-btn-active-bg: var(--iks-accent);
+  --bs-btn-active-border-color: var(--iks-accent);
+  --bs-btn-active-color: var(--iks-on-accent);
+  --bs-btn-disabled-color: var(--iks-accent);
+  --bs-btn-disabled-border-color: var(--iks-accent);
+}
+
+.btn-outline-secondary {
+  --bs-btn-color: var(--iks-text-muted);
+  --bs-btn-border-color: var(--iks-text-muted);
+  --bs-btn-hover-color: var(--iks-text);
+  --bs-btn-hover-bg: var(--iks-surface-2);
+  --bs-btn-hover-border-color: var(--iks-text-muted);
+  --bs-btn-active-color: var(--iks-text);
+  --bs-btn-active-bg: var(--iks-surface-2);
+  --bs-btn-active-border-color: var(--iks-text-muted);
+  --bs-btn-disabled-color: var(--iks-text-muted);
+  --bs-btn-disabled-border-color: var(--iks-border);
+}
+
+.btn-outline-danger,
+.btn-outline-success,
+.btn-outline-warning,
+.btn-outline-info {
+  --bs-btn-hover-color: var(--iks-text);
+  --bs-btn-active-color: var(--iks-text);
+}
+
+.btn-outline-danger {
+  --bs-btn-color: var(--bs-danger-text-emphasis);
+  --bs-btn-border-color: var(--bs-danger-text-emphasis);
+  --bs-btn-hover-bg: var(--bs-danger-bg-subtle);
+  --bs-btn-hover-border-color: var(--bs-danger-text-emphasis);
+  --bs-btn-active-bg: var(--bs-danger-bg-subtle);
+  --bs-btn-active-border-color: var(--bs-danger-text-emphasis);
+  --bs-btn-disabled-color: var(--bs-danger-text-emphasis);
+  --bs-btn-disabled-border-color: var(--bs-danger-border-subtle);
+}
+
+.btn-outline-success {
+  --bs-btn-color: var(--bs-success-text-emphasis);
+  --bs-btn-border-color: var(--bs-success-text-emphasis);
+  --bs-btn-hover-bg: var(--bs-success-bg-subtle);
+  --bs-btn-hover-border-color: var(--bs-success-text-emphasis);
+  --bs-btn-active-bg: var(--bs-success-bg-subtle);
+}
+
+.btn-outline-warning {
+  --bs-btn-color: var(--bs-warning-text-emphasis);
+  --bs-btn-border-color: var(--bs-warning-text-emphasis);
+  --bs-btn-hover-bg: var(--bs-warning-bg-subtle);
+  --bs-btn-hover-border-color: var(--bs-warning-text-emphasis);
+  --bs-btn-active-bg: var(--bs-warning-bg-subtle);
+}
+
+.btn-outline-info {
+  --bs-btn-color: var(--bs-info-text-emphasis);
+  --bs-btn-border-color: var(--bs-info-text-emphasis);
+  --bs-btn-hover-bg: var(--bs-info-bg-subtle);
+  --bs-btn-hover-border-color: var(--bs-info-text-emphasis);
+  --bs-btn-active-bg: var(--bs-info-bg-subtle);
+}
+
+[data-bs-theme=dark] .btn-primary {
+  --bs-btn-bg: var(--iks-accent);
+  --bs-btn-border-color: var(--iks-accent);
+  --bs-btn-color: var(--iks-on-accent);
+  --bs-btn-hover-bg: var(--iks-accent);
+  --bs-btn-hover-border-color: var(--iks-accent);
+  --bs-btn-hover-color: var(--iks-on-accent);
+  --bs-btn-active-bg: var(--iks-accent);
+  --bs-btn-active-border-color: var(--iks-accent);
+  --bs-btn-active-color: var(--iks-on-accent);
+  --bs-btn-disabled-bg: var(--iks-accent);
+  --bs-btn-disabled-border-color: var(--iks-accent);
+  --bs-btn-disabled-color: var(--iks-on-accent);
+}
+
+.text-body-secondary {
+  color: var(--iks-text-muted) !important;
+}
+
+/* inputs sit on cards: the surface, not the page background */
+.form-control,
+.form-select,
+.form-check-input {
+  --bs-body-bg: var(--iks-surface);
+}
+
+/* ------------------------------------------------------------------ logo */
+.iks-logo {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  border-radius: .5rem;
+  background: var(--iks-logo-bg);
+  color: var(--iks-logo-text);
+  font-weight: 800;
+  font-size: .6875rem;
+  letter-spacing: .04em;
+  flex: none;
+}
+
+/* --------------------------------------------------------- auth screens */
+.iks-auth-page {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 100vh;
+  padding: 2rem 1rem;
+  background: var(--iks-page-bg);
+}
+
+.iks-auth-card {
+  width: 100%;
+  max-width: 440px;
+  padding: 1.75rem;
+  background: var(--iks-surface);
+  color: var(--iks-text);
+  border: 1px solid var(--iks-border);
+  border-radius: var(--bs-border-radius-lg);
+  box-shadow: var(--iks-shadow-sm);
+}
+
+.iks-auth-brand {
+  display: flex;
+  align-items: center;
+  gap: .75rem;
+  margin-bottom: 1.25rem;
+}
+
+.iks-auth-brand .iks-logo {
+  width: 2.5rem;
+  height: 2.5rem;
+  font-size: .8125rem;
+}
+
+.iks-auth-title {
+  margin: 0;
+  font-size: 1.125rem;
+  font-weight: 600;
+}
+
+.iks-auth-subtitle {
+  margin: 0;
+  font-size: .875rem;
+  color: var(--iks-text-muted);
+}
+
+.iks-auth-corner,
+.iks-auth-corner.iks-menu {
+  position: absolute;
+  top: 1rem;
+  right: 1rem;
+}
+
+.iks-auth-error {
+  padding: 1rem;
+  border-radius: var(--bs-border-radius);
+  background: var(--bs-danger-bg-subtle);
+  color: var(--bs-danger-text-emphasis);
+  border: 1px solid var(--bs-danger-border-subtle);
+}
+
+.iks-form-error {
+  margin-top: .5rem;
+  font-size: .875rem;
+  color: var(--bs-danger-text-emphasis);
+}
+
+/* ------------------------------------------------------------------ shell */
+.iks-shell {
+  display: grid;
+  grid-template-columns: 248px minmax(0, 1fr);
+  grid-template-rows: 56px minmax(0, 1fr);
+  grid-template-areas: "top top" "side main";
+  min-height: 100vh;
+}
+
+.iks-shell.iks-collapsed {
+  grid-template-columns: 72px minmax(0, 1fr);
+}
+
+.iks-topbar {
+  grid-area: top;
+  position: sticky;
+  top: 0;
+  z-index: 1030;
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  height: 56px;
+  padding: 0 1rem;
+  background: var(--iks-surface);
+  border-bottom: 1px solid var(--iks-border);
+}
+
+.iks-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: .5rem;
+  color: var(--iks-text);
+  text-decoration: none;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.iks-brand:hover {
+  color: var(--iks-accent);
+}
+
+.iks-topbar-spacer {
+  flex: 1 1 auto;
+}
+
+/* The top bar never overflows the page (768-992 px keeps every text): the
+   search shrinks first, then the pills and the user name (ellipsis); the
+   brand and the icon buttons keep their size. */
+.iks-topbar > * {
+  min-width: 0;
+}
+
+.iks-topbar > .iks-brand,
+.iks-topbar > .iks-pill,
+.iks-topbar .iks-icon-btn {
+  flex-shrink: 0;
+}
+
+.iks-topbar > .iks-search {
+  flex: 0 100 auto; /* takes nearly all the shrinking, down to min-width */
+  min-width: 7rem;
+}
+
+.iks-topbar .iks-user-btn {
+  max-width: min(14rem, 100%);
+}
+
+.iks-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  padding: 0;
+  border: 1px solid transparent;
+  color: var(--iks-text-muted);
+  background: transparent;
+}
+
+.iks-icon-btn:hover,
+.iks-icon-btn[aria-expanded=true],
+.iks-icon-btn[aria-pressed=true] {
+  color: var(--iks-text);
+  background: var(--iks-surface-2);
+  border-color: var(--iks-border);
+}
+
+.iks-icon-btn[aria-pressed=true] {
+  color: var(--iks-accent);
+}
+
+/* Keyboard focus of the buttons without a Bootstrap variant: .btn's own ring
+   uses --bs-btn-focus-shadow-rgb, which only the variants define, so it
+   resolved to nothing. A solid accent outline (3:1 on the surfaces); the
+   :where() fallback (no specificity: every variant overrides it) gives any
+   other plain .btn the accent ring. */
+:where(.btn) {
+  --bs-btn-focus-shadow-rgb: var(--bs-link-color-rgb);
+}
+
+.iks-icon-btn:focus-visible,
+.iks-user-btn:focus-visible,
+.iks-sidebar-collapse:focus-visible {
+  outline: 2px solid var(--iks-accent);
+  outline-offset: 2px;
+  box-shadow: none;
+}
+
+.iks-nav-toggle {
+  display: none;
+}
+
+.iks-search {
+  position: relative;
+  width: min(360px, 36vw);
+  margin-left: 1rem;
+}
+
+.iks-search .form-control {
+  padding-left: 2rem;
+  background: var(--iks-surface-2);
+}
+
+.iks-search-icon {
+  position: absolute;
+  top: 50%;
+  left: .65rem;
+  transform: translateY(-50%);
+  color: var(--iks-text-muted);
+  pointer-events: none;
+}
+
+.iks-search-drawer {
+  width: auto;
+  margin: 0 1rem 1rem;
+}
+
+.iks-user-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: .375rem;
+  max-width: 14rem;
+  color: var(--iks-text);
+  border: 1px solid var(--iks-border);
+}
+
+.iks-user-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.iks-sidebar {
+  grid-area: side;
+  position: sticky;
+  top: 56px;
+  display: flex;
+  flex-direction: column;
+  height: calc(100vh - 56px);
+  overflow-y: auto;
+  padding: 1rem .75rem;
+  background: var(--iks-surface);
+  border-right: 1px solid var(--iks-border);
+}
+
+.iks-nav {
+  flex: 1 1 auto;
+}
+
+.iks-nav-group + .iks-nav-group {
+  margin-top: 1rem;
+}
+
+.iks-nav-heading {
+  margin: 0 0 .25rem;
+  padding: 0 .75rem;
+  font-size: .75rem;
+  font-weight: 600;
+  letter-spacing: .02em;
+  color: var(--iks-text-muted);
+}
+
+.iks-nav-items {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.iks-nav-link {
+  display: flex;
+  align-items: center;
+  gap: .75rem;
+  padding: .5rem .75rem;
+  border-radius: var(--bs-border-radius);
+  color: var(--iks-text);
+  text-decoration: none;
+}
+
+.iks-nav-link:hover {
+  background: var(--iks-surface-2);
+  color: var(--iks-text);
+}
+
+.iks-nav-link[aria-current=page] {
+  background: var(--iks-nav-active-bg);
+  color: var(--iks-accent);
+  font-weight: 600;
+}
+
+.iks-nav-icon {
+  font-size: 1.05rem;
+  width: 1.25rem;
+  text-align: center;
+}
+
+.iks-nav-label {
+  flex: 1 1 auto;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.iks-nav-badge {
+  min-width: 1.5rem;
+  padding: .05rem .45rem;
+  border-radius: var(--bs-border-radius-pill);
+  font-size: .75rem;
+  font-weight: 600;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  background: var(--bs-secondary-bg-subtle);
+  color: var(--bs-secondary-text-emphasis);
+  border: 1px solid var(--bs-secondary-border-subtle);
+}
+
+.iks-sidebar-collapse {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: .75rem;
+  margin-top: 1rem;
+  padding: .5rem .75rem;
+  text-align: left;
+  color: var(--iks-text-muted);
+}
+
+.iks-sidebar-collapse:hover {
+  color: var(--iks-text);
+  background: var(--iks-surface-2);
+}
+
+.iks-collapsed .iks-sidebar-collapse {
+  justify-content: center;
+}
+
+.iks-collapsed .iks-sidebar {
+  padding-left: .5rem;
+  padding-right: .5rem;
+}
+
+.iks-collapsed .iks-sidebar .iks-nav-label,
+.iks-collapsed .iks-sidebar .iks-nav-heading {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.iks-collapsed .iks-sidebar .iks-nav-link {
+  position: relative;
+  justify-content: center;
+}
+
+.iks-collapsed .iks-sidebar .iks-nav-badge {
+  position: absolute;
+  top: 0;
+  right: 0;
+  min-width: 1.1rem;
+  padding: 0 .3rem;
+  font-size: .625rem;
+}
+
+.iks-nav-drawer {
+  margin: 0;
+  width: min(320px, 86vw);
+  max-width: none;
+  height: 100%;
+  max-height: none;
+  padding: 0;
+  border: 0;
+  border-right: 1px solid var(--iks-border);
+  background: var(--iks-surface);
+  color: var(--iks-text);
+}
+
+.iks-nav-drawer::backdrop,
+.iks-drawer::backdrop,
+.iks-dialog::backdrop {
+  background: var(--iks-backdrop);
+}
+
+.iks-nav-drawer-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: .75rem 1rem;
+  border-bottom: 1px solid var(--iks-border);
+  margin-bottom: 1rem;
+}
+
+.iks-nav-drawer .iks-nav {
+  padding: 0 .75rem 1rem;
+}
+
+.iks-main {
+  grid-area: main;
+  min-width: 0;
+  padding: 1.5rem;
+  outline: none;
+}
+
+.iks-banners {
+  max-width: 1440px;
+  margin: 0 auto;
+}
+
+.iks-views {
+  max-width: 1440px;
+  margin: 0 auto;
+}
+
+.iks-banner {
+  display: flex;
+  align-items: center;
+  gap: .75rem;
+  margin-bottom: 1rem;
+  padding: .75rem 1rem;
+  border-radius: var(--bs-border-radius-lg);
+}
+
+.iks-banner-text {
+  flex: 1 1 auto;
+}
+
+.iks-banner-icon {
+  font-size: 1.1rem;
+}
+
+.iks-banner-action .btn {
+  --bs-btn-color: currentColor;
+  --bs-btn-border-color: currentColor;
+  --bs-btn-hover-color: currentColor;
+  --bs-btn-hover-bg: transparent;
+  --bs-btn-hover-border-color: currentColor;
+  color: inherit;
+  border-color: currentColor;
+  white-space: nowrap;
+}
+
+.iks-banner-action .btn:hover {
+  text-decoration: underline;
+}
+
+/* ------------------------------------------------------ menus / popovers */
+.iks-menu {
+  position: relative;
+}
+
+.iks-menu-list {
+  position: absolute;
+  top: calc(100% + .25rem);
+  z-index: 1050;
+  min-width: 12rem;
+  margin: 0;
+  padding: .375rem;
+  list-style: none;
+  background: var(--iks-surface);
+  color: var(--iks-text);
+  border: 1px solid var(--iks-border);
+  border-radius: var(--bs-border-radius-lg);
+  box-shadow: var(--iks-shadow-pop);
+}
+
+.iks-menu-end {
+  right: 0;
+}
+
+/* menuButton(): placed by core/menu.js next to its button (top / left) */
+.iks-menu-list.iks-menu-floating {
+  position: fixed;
+  right: auto;
+  z-index: 1060;
+}
+
+.iks-menu-start {
+  left: 0;
+}
+
+.iks-menu-list [role^=menuitem] {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  width: 100%;
+  padding: .4rem .6rem;
+  border: 0;
+  border-radius: var(--bs-border-radius);
+  background: transparent;
+  color: var(--iks-text);
+  text-align: left;
+  white-space: nowrap;
+}
+
+.iks-menu-list [role^=menuitem]:hover,
+.iks-menu-list [role^=menuitem]:focus-visible {
+  background: var(--iks-surface-2);
+}
+
+.iks-menu-list [aria-checked=true] {
+  color: var(--iks-accent);
+  font-weight: 600;
+}
+
+.iks-menu-list [aria-checked=true]::after {
+  content: "✓";
+  margin-left: auto;
+}
+
+.iks-menu-list .iks-menu-danger {
+  color: var(--bs-danger-text-emphasis);
+}
+
+.iks-user-menu {
+  width: 16rem;
+  padding: .75rem;
+}
+
+.iks-user-menu-name {
+  margin: 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.iks-user-menu-meta {
+  margin: 0;
+  font-size: .875rem;
+  color: var(--iks-text-muted);
+}
+
+.iks-user-menu-link {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  margin-top: .5rem;
+  padding: .35rem 0;
+  text-decoration: none;
+}
+
+/* ----------------------------------------------------------- page header */
+.iks-view {
+  outline: none;
+}
+
+.iks-page-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: .75rem 1rem;
+  margin-bottom: 1.5rem;
+}
+
+.iks-page-title {
+  margin: 0;
+  font-size: 1.375rem;
+  font-weight: 600;
+  outline: none;
+}
+
+.iks-page-description {
+  margin: .25rem 0 0;
+}
+
+.iks-page-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .5rem;
+  align-items: center;
+}
+
+/* ------------------------------------------------------------------ cards */
+.iks-card,
+.card {
+  --bs-card-bg: var(--iks-surface);
+  --bs-card-border-color: var(--bs-border-color-translucent);
+  background: var(--iks-surface);
+  border: 1px solid var(--bs-border-color-translucent);
+  border-radius: var(--bs-border-radius-lg);
+  box-shadow: var(--iks-shadow-sm);
+}
+
+.iks-card > .card-body {
+  padding: 1rem;
+}
+
+.iks-card-title {
+  margin: 0 0 .75rem;
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.iks-section + .iks-section {
+  margin-top: 1.5rem;
+}
+
+/* ------------------------------------------------------------------- KPIs */
+.iks-kpi {
+  display: flex;
+  flex-direction: column;
+  gap: .25rem;
+}
+
+.iks-kpi-value {
+  font-size: 1.75rem;
+  font-weight: 600;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+}
+
+.iks-kpi-label {
+  color: var(--iks-text-muted);
+  font-size: .875rem;
+}
+
+.iks-kpi-sub {
+  color: var(--iks-text-muted);
+  font-size: .8125rem;
+}
+
+.iks-delta {
+  display: inline-flex;
+  align-items: center;
+  gap: .25rem;
+  font-size: .8125rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.iks-delta.up {
+  color: var(--bs-success-text-emphasis);
+}
+
+.iks-delta.down {
+  color: var(--bs-danger-text-emphasis);
+}
+
+.iks-delta.flat {
+  color: var(--iks-text-muted);
+}
+
+/* a rise in failures is bad news: the view adds .bad / .good */
+.iks-delta.bad {
+  color: var(--bs-danger-text-emphasis);
+}
+
+.iks-delta.good {
+  color: var(--bs-success-text-emphasis);
+}
+
+/* ------------------------------------------------------- pills and badges */
+.iks-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: .375rem;
+  padding: .2rem .65rem;
+  border-radius: var(--bs-border-radius-pill);
+  font-size: .8125rem;
+  font-weight: 500;
+  white-space: nowrap;
+  max-width: 100%;
+}
+
+.iks-pill-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.iks-pill-dot {
+  width: .5rem;
+  height: .5rem;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.iks-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: .3rem;
+  padding: .15rem .5rem;
+  border-radius: var(--bs-border-radius-pill);
+  font-size: .75rem;
+  font-weight: 600;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
+.tone-primary {
+  background: var(--bs-primary-bg-subtle);
+  color: var(--bs-primary-text-emphasis);
+  border: 1px solid var(--bs-primary-border-subtle);
+}
+
+.tone-secondary {
+  background: var(--bs-secondary-bg-subtle);
+  color: var(--bs-secondary-text-emphasis);
+  border: 1px solid var(--bs-secondary-border-subtle);
+}
+
+.tone-success {
+  background: var(--bs-success-bg-subtle);
+  color: var(--bs-success-text-emphasis);
+  border: 1px solid var(--bs-success-border-subtle);
+}
+
+.tone-danger {
+  background: var(--bs-danger-bg-subtle);
+  color: var(--bs-danger-text-emphasis);
+  border: 1px solid var(--bs-danger-border-subtle);
+}
+
+.tone-warning {
+  background: var(--bs-warning-bg-subtle);
+  color: var(--bs-warning-text-emphasis);
+  border: 1px solid var(--bs-warning-border-subtle);
+}
+
+.tone-info {
+  background: var(--bs-info-bg-subtle);
+  color: var(--bs-info-text-emphasis);
+  border: 1px solid var(--bs-info-border-subtle);
+}
+
+.iks-media,
+.iks-chat {
+  display: inline-flex;
+  align-items: center;
+  white-space: nowrap;
+}
+
+.iks-chat-type {
+  margin-left: .25rem;
+  color: var(--iks-text-muted);
+  font-size: .8125rem;
+}
+
+.iks-external {
+  display: inline-flex;
+  align-items: center;
+  gap: .25rem;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.iks-external-icon {
+  font-size: .75em;
+  flex: none;
+}
+
+/* ------------------------------------------------------------------ chips */
+.iks-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .375rem;
+}
+
+.iks-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: .3rem;
+  padding: .25rem .7rem;
+  border: 1px solid var(--iks-control-border);
+  border-radius: var(--bs-border-radius-pill);
+  background: var(--iks-surface);
+  color: var(--iks-text);
+  font-size: .8125rem;
+}
+
+.iks-chip:hover {
+  background: var(--iks-surface-2);
+}
+
+.iks-chip[aria-pressed=true] {
+  background: var(--iks-nav-active-bg);
+  border-color: var(--iks-accent);
+  color: var(--iks-accent);
+  font-weight: 600;
+}
+
+/* ----------------------------------------------------------------- fields */
+.iks-field .form-label {
+  margin-bottom: .25rem;
+  font-size: .8125rem;
+  color: var(--iks-text-muted);
+}
+
+.iks-input-icon {
+  position: relative;
+}
+
+.iks-input-icon > .bi {
+  position: absolute;
+  top: 50%;
+  left: .6rem;
+  transform: translateY(-50%);
+  color: var(--iks-text-muted);
+  pointer-events: none;
+}
+
+.iks-input-icon > .form-control {
+  padding-left: 1.9rem;
+}
+
+.iks-date-range-inputs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .5rem;
+}
+
+.iks-page-size {
+  display: inline-flex;
+  align-items: center;
+  gap: .5rem;
+  font-size: .875rem;
+}
+
+.iks-page-size .form-select {
+  width: auto;
+}
+
+/* ----------------------------------------------------------------- tables */
+/* the containing block of the visually hidden texts in a table (the
+   'Azioni' header, compact labels): without it they are placed relative to
+   the page, escape the horizontal scroll and widen the whole document */
+.iks-table-wrap {
+  position: relative;
+}
+
+.iks-table {
+  --bs-table-bg: transparent;
+  --bs-table-hover-bg: var(--iks-surface-2);
+  font-size: .875rem;
+  margin-bottom: 0;
+}
+
+.iks-table > thead > tr > th {
+  background: var(--iks-surface-2);
+  color: var(--iks-text-muted);
+  font-weight: 600;
+  font-size: .8125rem;
+  white-space: nowrap;
+}
+
+.iks-sort {
+  display: inline-flex;
+  align-items: center;
+  gap: .3rem;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font-weight: inherit;
+}
+
+.iks-sort:hover {
+  color: var(--iks-text);
+}
+
+.iks-sort-icon {
+  font-size: .75em;
+}
+
+.iks-col-select {
+  width: 2.25rem;
+}
+
+.iks-table-message > td {
+  padding: 0;
+}
+
+.iks-table[aria-busy=true] tbody {
+  opacity: .6;
+}
+
+.iks-bulkbar {
+  position: sticky;
+  bottom: 1rem;
+  z-index: 1020;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .5rem;
+  margin-top: 1rem;
+  padding: .625rem 1rem;
+  background: var(--iks-surface);
+  border: 1px solid var(--iks-accent);
+  border-radius: var(--bs-border-radius-lg);
+  box-shadow: var(--iks-shadow-pop);
+}
+
+.iks-pager {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: .5rem 1rem;
+  margin-top: .75rem;
+}
+
+.iks-pager-range {
+  color: var(--iks-text-muted);
+  font-size: .875rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.pagination {
+  --bs-pagination-bg: var(--iks-surface);
+  --bs-pagination-border-color: var(--iks-control-border);
+  --bs-pagination-disabled-bg: var(--iks-surface);
+  --bs-pagination-hover-bg: var(--iks-surface-2);
+  --bs-pagination-color: var(--iks-accent);
+  --bs-pagination-hover-color: var(--iks-accent);
+  --bs-pagination-disabled-color: var(--iks-text-muted);
+  --bs-pagination-active-bg: var(--iks-accent);
+  --bs-pagination-active-border-color: var(--iks-accent);
+  --bs-pagination-active-color: var(--iks-on-accent);
+}
+
+/* -------------------------------------------------------- empty / states */
+.iks-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: .25rem;
+  padding: 2rem 1rem;
+  text-align: center;
+}
+
+.iks-empty-icon {
+  font-size: 2rem;
+  color: var(--iks-text-muted);
+}
+
+.iks-empty-title {
+  margin: .25rem 0 0;
+  font-weight: 600;
+}
+
+.iks-empty-text {
+  margin: 0;
+  color: var(--iks-text-muted);
+}
+
+.iks-error-state {
+  margin: 1rem;
+}
+
+.iks-skeleton {
+  display: block;
+  height: .875rem;
+  border-radius: var(--bs-border-radius-sm);
+  background: linear-gradient(90deg, var(--iks-skeleton-a) 25%, var(--iks-skeleton-b) 50%, var(--iks-skeleton-a) 75%);
+  background-size: 200% 100%;
+  animation: iks-shimmer 1.2s ease-in-out infinite;
+}
+
+@keyframes iks-shimmer {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+
+.iks-pre {
+  max-height: 16rem;
+  margin: 0;
+  padding: .75rem;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-family: var(--bs-font-monospace);
+  font-size: .8125rem;
+  background: var(--iks-surface-2);
+  color: var(--iks-text);
+  border: 1px solid var(--iks-border);
+  border-radius: var(--bs-border-radius);
+}
+
+/* ----------------------------------------------------- stepper / timeline */
+.iks-stepper {
+  display: flex;
+  gap: .25rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.iks-stepper > li {
+  flex: 1 1 0;
+  padding: .35rem .5rem;
+  border-top: 3px solid var(--iks-border);
+  color: var(--iks-text-muted);
+  font-size: .8125rem;
+}
+
+.iks-stepper > li.done {
+  border-top-color: var(--iks-series-done);
+}
+
+.iks-stepper > li[aria-current=step] {
+  border-top-color: var(--iks-accent);
+  color: var(--iks-text);
+  font-weight: 600;
+}
+
+.iks-timeline {
+  position: relative;
+  margin: 0;
+  padding: 0 0 0 1.5rem;
+  list-style: none;
+}
+
+.iks-timeline::before {
+  content: "";
+  position: absolute;
+  top: .25rem;
+  bottom: .25rem;
+  left: .45rem;
+  border-left: 2px solid var(--iks-border);
+}
+
+.iks-timeline > li {
+  position: relative;
+  padding: 0 0 1rem;
+}
+
+.iks-timeline-icon {
+  position: absolute;
+  left: -1.5rem;
+  top: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.1rem;
+  height: 1.1rem;
+  border-radius: 50%;
+  background: var(--iks-surface);
+  color: var(--iks-text-muted);
+  font-size: .75rem;
+}
+
+/* --------------------------------------------------------- dialogs/drawers */
+.iks-dialog {
+  width: min(520px, calc(100vw - 2rem));
+  max-width: 520px;
+  padding: 0;
+  border: 1px solid var(--iks-border);
+  border-radius: var(--bs-border-radius-lg);
+  background: var(--iks-surface);
+  color: var(--iks-text);
+  box-shadow: var(--iks-shadow-dialog);
+}
+
+.iks-dialog-header {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  padding: 1rem 1.25rem .5rem;
+}
+
+.iks-dialog-title {
+  margin: 0;
+  font-size: 1.125rem;
+  font-weight: 600;
+}
+
+.iks-dialog-icon {
+  font-size: 1.25rem;
+}
+
+.iks-dialog-body {
+  padding: .5rem 1.25rem 1rem;
+}
+
+.iks-dialog-message {
+  margin: 0;
+  white-space: pre-wrap;
+}
+
+.iks-dialog-typed {
+  margin-top: 1rem;
+}
+
+.iks-dialog-choices {
+  margin: 1rem 0 0;
+}
+
+.iks-dialog-choices dt {
+  font-weight: 600;
+}
+
+.iks-dialog-choices dd {
+  margin: 0 0 .5rem;
+  color: var(--iks-text-muted);
+}
+
+.iks-dialog-error {
+  margin: 1rem 0 0;
+}
+
+.iks-dialog-footer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: .5rem;
+  padding: .75rem 1.25rem 1rem;
+  border-top: 1px solid var(--iks-border);
+}
+
+.iks-drawer {
+  margin: 0 0 0 auto;
+  width: min(640px, 100vw);
+  max-width: 100vw;
+  height: 100%;
+  max-height: 100%;
+  padding: 0;
+  border: 0;
+  border-left: 1px solid var(--iks-border);
+  background: var(--iks-surface);
+  color: var(--iks-text);
+}
+
+.iks-drawer[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+.iks-drawer-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .75rem;
+  padding: 1rem 1.25rem;
+  border-bottom: 1px solid var(--iks-border);
+}
+
+.iks-drawer-title {
+  margin: 0;
+  font-size: 1.125rem;
+  font-weight: 600;
+  outline: none;
+}
+
+.iks-drawer-body {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  padding: 1.25rem;
+}
+
+.iks-drawer-footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .5rem;
+  padding: .75rem 1.25rem;
+  border-top: 1px solid var(--iks-border);
+}
+
+/* ------------------------------------------------------------------ toasts */
+.iks-toasts {
+  position: fixed;
+  right: 1rem;
+  bottom: 1rem;
+  z-index: 1090;
+  display: flex;
+  flex-direction: column;
+  gap: .5rem;
+  width: min(380px, calc(100vw - 2rem));
+}
+
+.iks-toast {
+  display: flex;
+  align-items: flex-start;
+  gap: .5rem;
+  padding: .75rem .75rem .75rem 1rem;
+  border-radius: var(--bs-border-radius-lg);
+  box-shadow: var(--iks-shadow-pop);
+}
+
+.iks-toast-body {
+  flex: 1 1 auto;
+  overflow-wrap: anywhere;
+}
+
+.iks-toast-icon {
+  margin-top: .1rem;
+}
+
+.iks-toast-close {
+  flex: none;
+  margin-left: .25rem;
+}
+
+/* ------------------------------------------------------------------ charts */
+.iks-chart {
+  position: relative;
+  width: 100%;
+}
+
+.iks-chart-h-120 { height: 120px; }
+.iks-chart-h-160 { height: 160px; }
+.iks-chart-h-200 { height: 200px; }
+.iks-chart-h-240 { height: 240px; }
+.iks-chart-h-280 { height: 280px; }
+.iks-chart-h-320 { height: 320px; }
+.iks-chart-h-360 { height: 360px; }
+.iks-chart-h-400 { height: 400px; }
+.iks-chart-h-440 { height: 440px; }
+.iks-chart-h-480 { height: 480px; }
+
+.iks-chart-empty {
+  margin: 0;
+  padding: 2rem 1rem;
+  text-align: center;
+  color: var(--iks-text-muted);
+}
+
+.iks-chart-data {
+  margin-top: .5rem;
+  font-size: .875rem;
+}
+
+.iks-chart-data > summary {
+  color: var(--iks-accent);
+  cursor: pointer;
+}
+
+/* --------------------------------------------------------- busy buttons */
+.btn.iks-busy {
+  position: relative;
+  color: transparent !important;
+  pointer-events: none;
+}
+
+.btn.iks-busy > * {
+  visibility: hidden;
+}
+
+.btn.iks-busy::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 1rem;
+  height: 1rem;
+  margin: -.5rem 0 0 -.5rem;
+  border: .15rem solid var(--iks-text-muted);
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: iks-spin .75s linear infinite;
+}
+
+.iks-spinning > .bi {
+  display: inline-block;
+  animation: iks-spin .75s linear infinite;
+}
+
+@keyframes iks-spin {
+  to { transform: rotate(360deg); }
+}
+
+/* ------------------------------------------------------------ privacy mode */
+[data-privacy=on] .iks-pii {
+  filter: blur(6px);
+  user-select: none;
+}
+
+[data-privacy=on] .iks-pii[tabindex="0"]:focus-within {
+  filter: none;
+}
+
+/* ------------------------------------------------------------- responsive */
+@media (max-width: 991.98px) {
+  .iks-shell,
+  .iks-shell.iks-collapsed {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "top" "main";
+  }
+
+  .iks-sidebar {
+    display: none;
+  }
+
+  .iks-nav-toggle {
+    display: inline-flex;
+  }
+
+  /* tablets: the brand text and the user name go first (the user menu
+     shows the name), so the pills keep their status words */
+  .iks-brand-text,
+  .iks-user-name {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+}
+
+@media (max-width: 767.98px) {
+  .iks-main {
+    padding: 1rem;
+  }
+
+  .iks-topbar {
+    gap: .25rem;
+    padding: 0 .5rem;
+  }
+
+  .iks-search {
+    display: none;
+  }
+
+  .iks-search.iks-search-drawer {
+    display: block;
+  }
+
+  /* the top bar pills keep only their dot or icon (pills in views keep their text) */
+  .iks-brand-text,
+  .iks-user-name,
+  .iks-topbar .iks-pill-text {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+
+  .iks-topbar .iks-pill {
+    padding: .35rem .45rem;
+  }
+
+  .iks-topbar .iks-pill:has(.bi) .iks-pill-dot {
+    display: none;
+  }
+
+  .iks-toasts {
+    left: .5rem;
+    right: .5rem;
+    bottom: .5rem;
+    width: auto;
+  }
+
+  .iks-drawer {
+    width: 100vw;
+    border-left: 0;
+  }
+
+  .iks-stepper {
+    flex-direction: column;
+  }
+
+  .iks-stepper > li {
+    border-top: 0;
+    border-left: 3px solid var(--iks-border);
+  }
+
+  .iks-stepper > li.done {
+    border-left-color: var(--iks-series-done);
+  }
+
+  .iks-stepper > li[aria-current=step] {
+    border-left-color: var(--iks-accent);
+  }
+
+  /* responsive tables: one card per row */
+  .iks-table > thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+
+  .iks-table,
+  .iks-table > tbody {
+    display: block;
+  }
+
+  .iks-table > tbody > tr {
+    display: block;
+    margin-bottom: .75rem;
+    padding: .5rem .75rem;
+    background: var(--iks-surface);
+    border: 1px solid var(--iks-border);
+    border-radius: var(--bs-border-radius-lg);
+  }
+
+  .iks-table > tbody > tr > td {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: .25rem .75rem;
+    padding: .35rem 0;
+    border: 0;
+    text-align: right;
+    overflow-wrap: anywhere;
+  }
+
+  .iks-table > tbody > tr > td::before {
+    content: attr(data-label);
+    flex: none;
+    color: var(--iks-text-muted);
+    font-size: .8125rem;
+    font-weight: 600;
+    text-align: left;
+  }
+
+  .iks-table > tbody > tr > td[data-label=""]::before,
+  .iks-table > tbody > tr > td.iks-cell-lead::before {
+    content: none;
+  }
+
+  .iks-table > tbody > tr > td.iks-cell-lead {
+    display: block;
+    text-align: left;
+    padding-bottom: .5rem;
+    border-bottom: 1px solid var(--iks-border);
+    margin-bottom: .25rem;
+  }
+
+  /* Bootstrap shades a hovered / selected row with a box-shadow on each
+     cell: on a card only the cell rectangles would shade, so the row does */
+  .iks-table > tbody > tr > td {
+    box-shadow: none;
+    background: transparent;
+  }
+
+  .iks-table.table-hover > tbody > tr:hover {
+    background: var(--bs-table-hover-bg);
+  }
+
+  .iks-table > tbody > tr.table-active,
+  .iks-table.table-hover > tbody > tr.table-active:hover {
+    border-color: var(--iks-accent);
+    background: var(--iks-nav-active-bg);
+  }
+
+  .iks-table > tbody > tr > td.iks-cell-actions {
+    justify-content: flex-start;
+    flex-wrap: wrap;
+  }
+
+  .iks-table > tbody > tr.iks-table-message {
+    padding: 0;
+  }
+
+  .iks-table > tbody > tr.iks-table-message > td {
+    display: block;
+  }
+
+  .iks-mobile-hidden {
+    display: none !important;
+  }
+}
+
+/* ---------------------------------------------------------- reduced motion */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .01ms !important;
+    scroll-behavior: auto !important;
+  }
+
+  .iks-skeleton {
+    animation: none;
+  }
+}
+
+/* ------------------------------------------------------- IKEA components */
+.iks-spin {
+  display: inline-block;
+  animation: iks-spin 1.2s linear infinite;
+}
+
+@keyframes iks-spin {
+  to { transform: rotate(360deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .iks-spin { animation: none; }
+}
+
+.iks-inline-icon {
+  display: inline-flex;
+  align-items: center;
+  gap: .35rem;
+  white-space: nowrap;
+}
+
+/* Product thumbnails (https://www.ikea.com images, white background) */
+.iks-thumb {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  overflow: hidden;
+  border-radius: .5rem;
+  border: 1px solid var(--iks-border);
+  background: #ffffff;
+}
+
+.iks-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.iks-thumb-sm { width: 3rem; height: 3rem; }
+.iks-thumb-md { width: 4.5rem; height: 4.5rem; }
+.iks-thumb-lg { width: 100%; aspect-ratio: 1 / 1; max-width: 18rem; }
+
+.iks-thumb-empty {
+  background: var(--iks-surface-2);
+  color: var(--iks-text-muted);
+}
+
+.iks-thumb-lg .iks-thumb-icon { font-size: 3rem; }
+
+/* Prices and the yellow discount badge */
+.iks-price {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: .25rem .5rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.iks-price-now {
+  font-weight: 700;
+}
+
+.iks-price-lg .iks-price-now {
+  font-size: 1.5rem;
+}
+
+.iks-price-was {
+  color: var(--iks-text-muted);
+  font-size: .8125rem;
+}
+
+.iks-discount {
+  display: inline-block;
+  padding: .05rem .4rem;
+  border-radius: .25rem;
+  background: var(--iks-highlight);
+  color: var(--iks-on-highlight);
+  font-size: .75rem;
+  font-weight: 700;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
+/* An offer in a list: thumbnail, title + description, meta */
+.iks-offer-cell {
+  display: flex;
+  align-items: center;
+  gap: .75rem;
+  min-width: 14rem;
+}
+
+.iks-offer-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.iks-offer-title {
+  font-weight: 700;
+  letter-spacing: .01em;
+}
+
+.iks-offer-desc {
+  color: var(--iks-text-muted);
+  font-size: .8125rem;
+}
+
+.iks-offer-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .25rem;
+  margin-top: .25rem;
+}
+
+/* Grid of offer cards (Panoramica, Prodotto) */
+.iks-offer-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr));
+  gap: .75rem;
+}
+
+@media (max-width: 575.98px) {
+  .iks-offer-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: .5rem;
+  }
+
+  .iks-offer-card {
+    padding: .5rem;
+  }
+
+  .iks-offer-card .iks-offer-desc {
+    display: none;
+  }
+
+  .iks-offer-card-foot {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: .125rem;
+  }
+}
+
+.iks-offer-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: .5rem;
+  padding: .75rem;
+  border: 1px solid var(--iks-border);
+  border-radius: .75rem;
+  background: var(--iks-surface);
+}
+
+.iks-offer-card:hover,
+.iks-offer-card:focus-within {
+  border-color: var(--iks-accent);
+}
+
+.iks-offer-card .iks-thumb {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 4 / 3;
+}
+
+.iks-offer-card .iks-offer-title a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.iks-offer-card .iks-offer-title a::after {
+  /* the whole card is the link to the offer */
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+
+.iks-offer-card .iks-offer-title a:focus-visible {
+  outline: none;
+}
+
+.iks-offer-card:has(a:focus-visible) {
+  outline: 2px solid var(--iks-accent);
+  outline-offset: 2px;
+}
+
+.iks-offer-card-foot {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: .5rem;
+  color: var(--iks-text-muted);
+  font-size: .75rem;
+}
+
+/* Toolbars above lists (filters, actions) */
+.iks-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: .75rem;
+  margin-bottom: 1rem;
+}
+
+.iks-toolbar .iks-field {
+  min-width: 10rem;
+}
+
+.iks-toolbar .iks-field-grow {
+  flex: 1 1 14rem;
+}
+
+.iks-toolbar-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .5rem;
+  margin-left: auto;
+}
+
+.iks-list-footer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: .75rem;
+  margin-top: .75rem;
+}
+
+/* Facts (dl) in cards and drawers */
+.iks-facts {
+  display: grid;
+  grid-template-columns: minmax(8rem, max-content) 1fr;
+  gap: .4rem 1rem;
+  margin: 0;
+}
+
+.iks-facts dt {
+  color: var(--iks-text-muted);
+  font-weight: 500;
+}
+
+.iks-facts dd {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 575.98px) {
+  .iks-facts {
+    grid-template-columns: 1fr;
+    gap: .1rem;
+  }
+
+  .iks-facts dd {
+    margin-bottom: .5rem;
+  }
+}
+
+.iks-drawer-section + .iks-drawer-section {
+  margin-top: 1.25rem;
+}
+
+.iks-drawer-section-title {
+  font-size: .9375rem;
+  font-weight: 600;
+  margin-bottom: .5rem;
+}
+
+.iks-muted {
+  color: var(--iks-text-muted);
+}
+
+.iks-nowrap {
+  white-space: nowrap;
+}
+
+.iks-number {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* Inline form rows (add a recipient, settings) */
+.iks-inline-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: .75rem;
+}
+
+.iks-inline-form .iks-field {
+  min-width: 12rem;
+}
+
+.iks-help {
+  color: var(--iks-text-muted);
+  font-size: .8125rem;
+  margin: .25rem 0 0;
+}
+
+/* Store multi-select in the product dialog */
+.iks-store-picker {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
+  gap: .25rem .75rem;
+  max-height: 14rem;
+  overflow: auto;
+  padding: .5rem .75rem;
+  border: 1px solid var(--iks-control-border);
+  border-radius: var(--bs-border-radius);
+}
+
+.iks-store-picker[aria-disabled=true] {
+  opacity: .6;
+}
+
+.iks-check-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: .75rem 0;
+  border-bottom: 1px solid var(--iks-border);
+}
+
+.iks-check-row:last-child {
+  border-bottom: 0;
+}
+
+.iks-check-row-text {
+  min-width: 0;
+}
+
+.iks-check-row-label {
+  font-weight: 600;
+  margin: 0;
+}
+
+.iks-progress {
+  height: .5rem;
+}
+
+.iks-progress .progress-bar {
+  background: var(--iks-accent);
+}
+
+/* Name cells and row actions of the list views */
+.iks-watch-cell {
+  display: flex;
+  flex-direction: column;
+  min-width: 10rem;
+}
+
+.iks-watch-name {
+  font-weight: 700;
+}
+
+.iks-row-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: .375rem;
+  justify-content: flex-end;
+}
+
+
+.iks-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: .5rem 1rem;
+  margin-bottom: 1rem;
+}
+
+.iks-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .5rem;
+}
+
+.iks-card-subtitle {
+  color: var(--iks-text-muted);
+  margin: -.5rem 0 1rem;
+  font-size: .875rem;
+}
+
+.iks-progress-bar {
+  width: 100%;
+  height: .5rem;
+  accent-color: var(--iks-accent);
+}
+
+/* Impostazioni (views/settings.js) */
+.iks-settings-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .5rem;
+  margin-top: .375rem;
+}
+
+.iks-settings-control {
+  flex: none;
+}
+
+.iks-interval-group {
+  width: 10rem;
+}
+
+@media (max-width: 575.98px) {
+  .iks-check-row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}
+
+.iks-system-warning {
+  display: flex;
+  gap: .5rem;
+  align-items: flex-start;
+  padding: .25rem 0;
+}
+
+/* Long badges inside fact lists wrap instead of overflowing the card */
+.iks-facts dd .iks-badge {
+  white-space: normal;
+}
+
+/* Switches use the accent colour */
+.form-check-input:checked {
+  background-color: var(--iks-accent);
+  border-color: var(--iks-accent);
+}
+
+[data-bs-theme=dark] .form-switch .form-check-input:checked {
+  --bs-form-switch-bg: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='-4 -4 8 8'%3e%3ccircle r='3' fill='%230f1216'/%3e%3c/svg%3e");
+}
+
+.form-check-input:focus {
+  border-color: var(--iks-accent);
+}
