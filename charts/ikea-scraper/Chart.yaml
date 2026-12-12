@@ -1,0 +1,18 @@
+apiVersion: v2
+name: ikea-scraper
+description: Watches the IKEA second-hand (Circular) offers of your stores and notifies new matches on Telegram, with an admin GUI
+type: application
+# Placeholders, never bumped by hand: the release workflow packages the chart
+# with the release version (helm package --version X.Y.Z --app-version X.Y.Z)
+# and publishes it to oci://ghcr.io/lucaam/charts/ikea-scraper.
+# Installing from a checkout is for development only (set image.tag).
+version: 0.0.0
+appVersion: "0.0.0"
+home: https://github.com/lucaam/ikea_scraper
+sources:
+  - https://github.com/lucaam/ikea_scraper
+keywords:
+  - ikea
+  - second-hand
+  - telegram
+  - scraper

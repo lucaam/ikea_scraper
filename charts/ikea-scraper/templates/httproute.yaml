@@ -1,0 +1,36 @@
+{{- if .Values.gatewayApi.enabled -}}
+{{- if not .Values.gatewayApi.gatewayName -}}
+{{- fail "gatewayApi.enabled=true needs gatewayApi.gatewayName (the parent Gateway)" -}}
+{{- end -}}
+{{- $backend := include "ikea-scraper.guiBackend" . | fromYaml -}}
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: {{ include "ikea-scraper.guiFullname" . }}
+  labels:
+    {{- include "ikea-scraper.labels" . | nindent 4 }}
+    app.kubernetes.io/component: gui
+spec:
+  parentRefs:
+    - name: {{ .Values.gatewayApi.gatewayName | quote }}
+      {{- with .Values.gatewayApi.gatewayNamespace }}
+      namespace: {{ . | quote }}
+      {{- end }}
+      {{- with .Values.gatewayApi.sectionName }}
+      sectionName: {{ . | quote }}
+      {{- end }}
+  {{- with .Values.gatewayApi.hosts }}
+  hostnames:
+    {{- range . }}
+    - {{ . | quote }}
+    {{- end }}
+  {{- end }}
+  rules:
+    - matches:
+        - path:
+            type: PathPrefix
+            value: {{ .Values.gatewayApi.path | default "/" | quote }}
+      backendRefs:
+        - name: {{ $backend.name }}
+          port: {{ $backend.port | int64 }}
+{{- end }}

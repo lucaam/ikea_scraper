@@ -1,0 +1,41 @@
+site_name: IKEA Scraper
+site_description: Watches the IKEA second-hand (Circular) offers of your stores and notifies new matches on Telegram, with an admin GUI
+site_author: ikea-scraper
+site_url: https://lucaam.github.io/ikea_scraper/
+repo_url: https://github.com/lucaam/ikea_scraper
+repo_name: lucaam/ikea_scraper
+edit_uri: edit/main/docs/
+
+nav:
+  - Home: index.md
+  - Using the GUI: usage.md
+  - Configuration: configuration.md
+  - Deploy: deploy.md
+  - OAuth login: oauth.md
+  - Upgrading from the Flask version: upgrading.md
+  - Local development and testing: local-testing.md
+  - Images, charts and releases: ghcr.md
+
+theme:
+  name: material
+  language: en
+  features:
+    - content.code.copy
+    - navigation.sections
+    - navigation.top
+
+# docs/configuration.md includes the configuration table of README.md.
+hooks:
+  - scripts/mkdocs_hooks.py
+
+markdown_extensions:
+  - admonition
+  - attr_list
+  - tables
+  - toc:
+      permalink: true
+  - pymdownx.superfences
+  - pymdownx.details
+
+extra_css:
+  - css/custom.css

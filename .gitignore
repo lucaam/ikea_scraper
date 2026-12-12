@@ -1,53 +1,26 @@
-# Ignora il database SQLite
-*.db
-*.sqlite
-
-# Ignora i file di log
-*.log
-
-# Ignora la cartella virtualenv (se presente)
-venv/
 __pycache__/
-
-# Ignora i file temporanei generati dall'IDE
-.idea/
-.vscode/
-
-# Ignora file di backup e file generati
-*~
-*.bak
-
-# Ignora il file di configurazione sensibile (se presente)
-config.json
-
-# Ignora la directory di build di Docker (se usata)
-docker-build/
-
-# Ignora i file di distribuzione del pacchetto Python
-*.egg-info/
-*.egg
-
-# Ignora i file di distribuzione (ad esempio per PyPI)
+*.py[cod]
+.Python
+env/
+venv/
+.venv/
 dist/
 build/
-
-# Ignora i file generati da editor di testo come Sublime, Vim, etc.
-*~ 
-*.swp
-*.swo
-
-# Ignora file di sistema specifici di OS
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
 .DS_Store
-Thumbs.db
-
-# Ignora file di configurazione di test
-coverage.xml
-*.cover
-nosetests.xml
-test-reports/
-
-# Ignora file temporanei di sistema
-*.bak
-*.tmp
-
-config.json
+.env
+# Runtime data: the SQLite database and the legacy config.json/products.json
+data/
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+/tmp/
+node_modules/
+npm-debug.log
+/.vscode/
+/.idea/
+# mkdocs build output
+/site/

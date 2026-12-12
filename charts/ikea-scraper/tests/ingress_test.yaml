@@ -1,0 +1,71 @@
+suite: Ingress
+templates:
+  - templates/ingress.yaml
+release:
+  name: iks
+  namespace: home
+tests:
+  - it: is not rendered by default
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: routes the hosts to the GUI with TLS
+    set:
+      ingress.enabled: true
+      ingress.className: nginx
+      ingress.annotations:
+        cert-manager.io/cluster-issuer: letsencrypt
+      ingress.hosts:
+        - host: ikea.example.com
+          paths:
+            - path: /
+              pathType: Prefix
+      ingress.tls:
+        - secretName: ikea-tls
+          hosts: [ikea.example.com]
+    asserts:
+      - isKind:
+          of: Ingress
+      - equal:
+          path: spec.ingressClassName
+          value: nginx
+      - equal:
+          path: metadata.annotations["cert-manager.io/cluster-issuer"]
+          value: letsencrypt
+      - equal:
+          path: spec.rules[0]
+          value:
+            host: ikea.example.com
+            http:
+              paths:
+                - path: /
+                  pathType: Prefix
+                  backend:
+                    service:
+                      name: iks-ikea-scraper-gui
+                      port:
+                        number: 8081
+      - equal:
+          path: spec.tls[0].secretName
+          value: ikea-tls
+
+  - it: accepts string paths and hosts without a name
+    set:
+      ingress.enabled: true
+      ingress.hosts:
+        - paths: [/console]
+    asserts:
+      - equal:
+          path: spec.rules[0].http.paths[0].path
+          value: /console
+      - notExists:
+          path: spec.rules[0].host
+
+  - it: needs the GUI
+    set:
+      ingress.enabled: true
+      gui.enabled: false
+    asserts:
+      - failedTemplate:
+          errorPattern: "a route exposes the GUI but gui.enabled is false"

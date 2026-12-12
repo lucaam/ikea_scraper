@@ -1,0 +1,159 @@
+{{- $fullname := include "ikea-scraper.fullname" . -}}
+{{- $env := .Values.env | default dict -}}
+{{- $replicas := .Values.replicaCount | int -}}
+{{- if or (lt $replicas 0) (gt $replicas 1) -}}
+{{- fail (printf "replicaCount must be 0 or 1 (got %d): a second scanner would send every notification twice" $replicas) -}}
+{{- end -}}
+{{- $grace := include "ikea-scraper.gracePeriod" . | int64 -}}
+{{- /* Helm drops null keys, so a missing key means "not set". */ -}}
+{{- $shutdown := include "ikea-scraper.envString" (get $env "SCANNER_SHUTDOWN_TIMEOUT_SECONDS") -}}
+{{- if not $shutdown -}}
+{{- /* After SCANNER_SHUTDOWN_TIMEOUT_SECONDS the scanner still records the
+     interrupted run and its heartbeat: 10 s are left for that. */ -}}
+{{- $shutdown = max 0 (sub $grace 10) | toString -}}
+{{- end -}}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $fullname }}
+  labels:
+    {{- include "ikea-scraper.labels" . | nindent 4 }}
+    app.kubernetes.io/component: scanner
+spec:
+  # 0 or 1: one scanner (see values.yaml).
+  replicas: {{ $replicas }}
+  revisionHistoryLimit: 3
+  # Recreate: the old pod stops before the new one starts, so two scanners
+  # never notify the same offers or write the same SQLite file, and the
+  # ReadWriteOnce volume is released first.
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "ikea-scraper.selectorLabels" (list . "scanner") | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "ikea-scraper.labels" . | nindent 8 }}
+        app.kubernetes.io/component: scanner
+        {{- with .Values.podLabels }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      annotations:
+        # Restart the scanner when the token Secret settings change.
+        checksum/secret: {{ .Values.secret | toJson | sha256sum }}
+        {{- with .Values.podAnnotations }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+    spec:
+      serviceAccountName: {{ include "ikea-scraper.serviceAccountName" . }}
+      automountServiceAccountToken: {{ .Values.serviceAccount.automountServiceAccountToken }}
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        {{- toYaml .Values.podSecurityContext | nindent 8 }}
+      terminationGracePeriodSeconds: {{ $grace }}
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with include "ikea-scraper.scannerAffinity" . }}
+      affinity:
+        {{- . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: scanner
+          image: {{ include "ikea-scraper.image" . | quote }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          # args (not command) keep the image entrypoint (tini) as PID 1.
+          args:
+            - python
+            - -m
+            - src.scanner
+          ports:
+            - name: http
+              containerPort: {{ .Values.containerPort | int64 }}
+              protocol: TCP
+          env:
+            - name: PORT
+              value: {{ .Values.containerPort | int64 | toString | quote }}
+            - name: DB_PATH
+              value: {{ include "ikea-scraper.dbPath" . | quote }}
+            {{- if include "ikea-scraper.useBotSecret" . }}
+            - name: TELEGRAM_BOT_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "ikea-scraper.botSecretName" . }}
+                  key: {{ .Values.secret.botTokenKey | default "TELEGRAM_BOT_TOKEN" }}
+            {{- end }}
+            # Let the scan in progress stop within the pod grace period.
+            - name: SCANNER_SHUTDOWN_TIMEOUT_SECONDS
+              value: {{ $shutdown | quote }}
+            {{- with include "ikea-scraper.renderEnv" (dict "values" $env "source" "env" "target" "scanner" "skip" (list "SCANNER_SHUTDOWN_TIMEOUT_SECONDS")) }}
+            {{- . | nindent 12 }}
+            {{- end }}
+            {{- with .Values.extraEnv }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          {{- with .Values.extraEnvFrom }}
+          envFrom:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          securityContext:
+            {{- toYaml .Values.securityContext | nindent 12 }}
+          startupProbe:
+            httpGet:
+              path: /health
+              port: http
+            {{- with .Values.probes.startup }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+            {{- with .Values.probes.liveness }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: http
+            {{- with .Values.probes.readiness }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          {{- with .Values.resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          volumeMounts:
+            - name: data
+              mountPath: {{ .Values.db.pvc.mountPath | default "/app/data" }}
+            - name: tmp
+              mountPath: /tmp
+            {{- with .Values.extraVolumeMounts }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+      volumes:
+        - name: data
+          {{- if .Values.db.pvc.enabled }}
+          persistentVolumeClaim:
+            claimName: {{ include "ikea-scraper.dbClaimName" . }}
+          {{- else }}
+          emptyDir: {}
+          {{- end }}
+        - name: tmp
+          emptyDir:
+            sizeLimit: {{ .Values.tmpVolume.sizeLimit | default "64Mi" }}
+            {{- with .Values.tmpVolume.medium }}
+            medium: {{ . }}
+            {{- end }}
+        {{- with .Values.extraVolumes }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}

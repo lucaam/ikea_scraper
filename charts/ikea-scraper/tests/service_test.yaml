@@ -1,0 +1,53 @@
+suite: Services
+templates:
+  - templates/service.yaml
+  - templates/gui-service.yaml
+release:
+  name: iks
+  namespace: home
+tests:
+  - it: exposes the scanner's /health and /metrics inside the cluster
+    template: templates/service.yaml
+    asserts:
+      - equal:
+          path: metadata.name
+          value: iks-ikea-scraper
+      - equal:
+          path: spec.type
+          value: ClusterIP
+      - equal:
+          path: spec.ports[0]
+          value:
+            name: http
+            port: 80
+            targetPort: http
+            protocol: TCP
+      - equal:
+          path: spec.selector
+          value:
+            app.kubernetes.io/name: ikea-scraper
+            app.kubernetes.io/instance: iks
+            app.kubernetes.io/component: scanner
+
+  - it: exposes the GUI on its port
+    template: templates/gui-service.yaml
+    set:
+      gui.port: 9000
+    asserts:
+      - equal:
+          path: metadata.name
+          value: iks-ikea-scraper-gui
+      - equal:
+          path: spec.ports[0].port
+          value: 9000
+      - equal:
+          path: spec.selector["app.kubernetes.io/component"]
+          value: gui
+
+  - it: has no GUI Service without the GUI
+    template: templates/gui-service.yaml
+    set:
+      gui.enabled: false
+    asserts:
+      - hasDocuments:
+          count: 0

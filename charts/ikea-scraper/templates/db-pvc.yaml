@@ -1,0 +1,23 @@
+{{- if and .Values.db.pvc.enabled (not .Values.db.pvc.existingClaim) -}}
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ include "ikea-scraper.dbClaimName" . }}
+  labels:
+    {{- include "ikea-scraper.labels" . | nindent 4 }}
+  {{- with .Values.db.pvc.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  # SQLite needs one volume shared by pods on ONE node: the GUI is scheduled
+  # next to the scanner, so ReadWriteOnce is enough.
+  accessModes:
+    {{- toYaml (.Values.db.pvc.accessModes | default (list "ReadWriteOnce")) | nindent 4 }}
+  resources:
+    requests:
+      storage: {{ .Values.db.pvc.size | default "1Gi" | quote }}
+  {{- with .Values.db.pvc.storageClass }}
+  storageClassName: {{ ternary "" . (eq . "-") | quote }}
+  {{- end }}
+{{- end }}

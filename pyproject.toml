@@ -1,0 +1,23 @@
+# Tool configuration only: the project is not packaged (the container runs
+# `python -m src.scanner` / `uvicorn src.gui:app` from the source tree).
+
+[tool.black]
+line-length = 88
+# The runtime is Python 3.15 (Dockerfile, CI); the code also runs on 3.14.
+# py313 is listed as well so black keeps the parenthesized `except (A, B):`
+# form instead of rewriting it into the unparenthesized syntax of 3.14+
+# (PEP 758).
+target-version = ["py313", "py314", "py315"]
+
+[tool.isort]
+# Same layout as black (and as ruff's own import sorting).
+profile = "black"
+line_length = 88
+py_version = 314
+known_first_party = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+# `pytest` works from the repository root without PYTHONPATH=.
+pythonpath = ["."]
+markers = ["browser: Playwright tests of the admin GUI (tests/browser)"]

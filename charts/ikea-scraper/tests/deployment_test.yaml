@@ -1,0 +1,450 @@
+suite: scanner Deployment
+templates:
+  - templates/deployment.yaml
+release:
+  name: iks
+  namespace: home
+tests:
+  - it: runs a single replica with the Recreate strategy
+    asserts:
+      - isKind:
+          of: Deployment
+      - equal:
+          path: metadata.name
+          value: iks-ikea-scraper
+      - equal:
+          path: spec.replicas
+          value: 1
+      - equal:
+          path: spec.strategy
+          value:
+            type: Recreate
+      - equal:
+          path: spec.selector.matchLabels
+          value:
+            app.kubernetes.io/name: ikea-scraper
+            app.kubernetes.io/instance: iks
+            app.kubernetes.io/component: scanner
+      - isSubset:
+          path: spec.template.metadata.labels
+          content:
+            app.kubernetes.io/instance: iks
+            app.kubernetes.io/component: scanner
+
+  - it: keeps the resource names when the release is named after the chart
+    release:
+      name: ikea-scraper
+    asserts:
+      - equal:
+          path: metadata.name
+          value: ikea-scraper
+      - equal:
+          path: spec.template.spec.serviceAccountName
+          value: ikea-scraper-sa
+      - equal:
+          path: spec.template.spec.volumes[0].persistentVolumeClaim.claimName
+          value: ikea-scraper-data
+
+  - it: can be scaled to zero
+    set:
+      replicaCount: 0
+    asserts:
+      - equal:
+          path: spec.replicas
+          value: 0
+
+  - it: refuses more than one replica
+    set:
+      replicaCount: 2
+    asserts:
+      - failedTemplate:
+          errorPattern: "replicaCount must be 0 or 1"
+
+  - it: runs the scanner under tini with the image of the chart's release
+    chart:
+      appVersion: 1.4.2
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: ghcr.io/lucaam/ikea_scraper:1.4.2
+      - notExists:
+          path: spec.template.spec.containers[0].command
+      - equal:
+          path: spec.template.spec.containers[0].args
+          value: [python, -m, src.scanner]
+
+  - it: uses image.tag when set
+    set:
+      image.tag: "1.0.0@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: ghcr.io/lucaam/ikea_scraper:1.0.0@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+
+  - it: renders the chart-managed settings and the defaults
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: PORT
+            value: "8080"
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: DB_PATH
+            value: /app/data/ikea_tracker.db
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: LOG_LEVEL
+            value: INFO
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: HEALTH_DEBUG
+            value: "false"
+
+  - it: leaves null settings to the application defaults
+    asserts:
+      - notExists:
+          path: spec.template.spec.containers[0].env[?(@.name == "IKEA_COUNTRY")]
+      - notExists:
+          path: spec.template.spec.containers[0].env[?(@.name == "SQLITE_JOURNAL_MODE")]
+      - notExists:
+          path: spec.template.spec.containers[0].env[?(@.name == "TELEGRAM_CHAT_IDS")]
+
+  - it: renders big integers, fractions, booleans and lists as strings
+    set:
+      env.SCAN_INTERVAL_SECONDS: 3600000
+      env.IKEA_REQUEST_DELAY_SECONDS: 1.5
+      env.SCAN_ON_START: false
+      env.TELEGRAM_CHAT_IDS:
+        - "123456789"
+        - -1001234567890
+        - "@channel"
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: SCAN_INTERVAL_SECONDS
+            value: "3600000"
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: IKEA_REQUEST_DELAY_SECONDS
+            value: "1.5"
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: SCAN_ON_START
+            value: "false"
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: TELEGRAM_CHAT_IDS
+            value: 123456789,-1001234567890,@channel
+
+  - it: derives SCANNER_SHUTDOWN_TIMEOUT_SECONDS from the grace period
+    asserts:
+      - equal:
+          path: spec.template.spec.terminationGracePeriodSeconds
+          value: 30
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: SCANNER_SHUTDOWN_TIMEOUT_SECONDS
+            value: "20"
+
+  - it: follows a longer grace period
+    set:
+      terminationGracePeriodSeconds: 90
+    asserts:
+      - equal:
+          path: spec.template.spec.terminationGracePeriodSeconds
+          value: 90
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: SCANNER_SHUTDOWN_TIMEOUT_SECONDS
+            value: "80"
+
+  - it: never derives a negative shutdown timeout
+    set:
+      terminationGracePeriodSeconds: 5
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: SCANNER_SHUTDOWN_TIMEOUT_SECONDS
+            value: "0"
+
+  - it: keeps an explicit shutdown timeout (once)
+    set:
+      env.SCANNER_SHUTDOWN_TIMEOUT_SECONDS: 45
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: SCANNER_SHUTDOWN_TIMEOUT_SECONDS
+            value: "45"
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: SCANNER_SHUTDOWN_TIMEOUT_SECONDS
+            value: "45"
+          count: 1
+
+  - it: reads the bot token from an existing Secret
+    set:
+      secret.name: iks-telegram
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: TELEGRAM_BOT_TOKEN
+            valueFrom:
+              secretKeyRef:
+                name: iks-telegram
+                key: TELEGRAM_BOT_TOKEN
+
+  - it: reads the bot token from the Secret the chart creates
+    set:
+      secret.botToken: "123:abc"
+      secret.botTokenKey: token
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: TELEGRAM_BOT_TOKEN
+            valueFrom:
+              secretKeyRef:
+                name: iks-ikea-scraper-telegram
+                key: token
+
+  - it: runs without a token (offers are recorded, nothing is sent)
+    asserts:
+      - notExists:
+          path: spec.template.spec.containers[0].env[?(@.name == "TELEGRAM_BOT_TOKEN")]
+
+  - it: refuses secrets in plain text
+    set:
+      env.TELEGRAM_BOT_TOKEN: "123:abc"
+    asserts:
+      - failedTemplate:
+          errorPattern: "env.TELEGRAM_BOT_TOKEN would put a secret in plain text"
+
+  - it: refuses the settings the chart manages
+    set:
+      env.DB_PATH: /tmp/db.sqlite
+    asserts:
+      - failedTemplate:
+          errorPattern: "env.DB_PATH is set by the chart"
+
+  - it: refuses PORT in env
+    set:
+      env.PORT: 9000
+    asserts:
+      - failedTemplate:
+          errorPattern: "env.PORT is set by the chart: configure it with containerPort"
+
+  - it: keeps the GUI settings out of the scanner
+    set:
+      env.OAUTH_SCOPE: openid email
+      env.SESSION_MAX_AGE_SECONDS: 3600
+      env.GUI_TRUSTED_ORIGINS: https://ikea.example.com
+    asserts:
+      - notExists:
+          path: spec.template.spec.containers[0].env[?(@.name == "OAUTH_SCOPE")]
+      - notExists:
+          path: spec.template.spec.containers[0].env[?(@.name == "SESSION_MAX_AGE_SECONDS")]
+      - notExists:
+          path: spec.template.spec.containers[0].env[?(@.name == "GUI_TRUSTED_ORIGINS")]
+
+  - it: refuses maps as env values
+    set:
+      env.IKEA_PROXY:
+        url: http://proxy
+    asserts:
+      - failedTemplate:
+          errorPattern: "env values must be strings, numbers, booleans or lists"
+
+  - it: is hardened (non-root, read-only root filesystem, no capabilities)
+    asserts:
+      - equal:
+          path: spec.template.spec.securityContext
+          value:
+            runAsNonRoot: true
+            runAsUser: 1000
+            runAsGroup: 1000
+            fsGroup: 1000
+            fsGroupChangePolicy: OnRootMismatch
+            seccompProfile:
+              type: RuntimeDefault
+      - equal:
+          path: spec.template.spec.containers[0].securityContext
+          value:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+      - equal:
+          path: spec.template.spec.automountServiceAccountToken
+          value: false
+
+  - it: probes /health on the named port
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].livenessProbe.httpGet
+          value:
+            path: /health
+            port: http
+      - equal:
+          path: spec.template.spec.containers[0].readinessProbe.httpGet
+          value:
+            path: /health
+            port: http
+      - equal:
+          path: spec.template.spec.containers[0].startupProbe.failureThreshold
+          value: 24
+
+  - it: mounts the DB volume and a size-limited /tmp
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content:
+            name: data
+            mountPath: /app/data
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content:
+            name: tmp
+            mountPath: /tmp
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: data
+            persistentVolumeClaim:
+              claimName: iks-ikea-scraper-data
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: tmp
+            emptyDir:
+              sizeLimit: 64Mi
+
+  - it: uses an existing claim and another DB file name
+    set:
+      db.pvc.existingClaim: old-data
+      db.fileName: other.db
+      db.pvc.mountPath: /data/
+    asserts:
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: data
+            persistentVolumeClaim:
+              claimName: old-data
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: DB_PATH
+            value: /data/other.db
+
+  - it: keeps the DB in an emptyDir without persistence
+    set:
+      db.pvc.enabled: false
+      gui.enabled: false
+    asserts:
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: data
+            emptyDir: {}
+
+  - it: prefers the GUI's node by default
+    asserts:
+      - equal:
+          path: spec.template.spec.affinity.podAffinity.preferredDuringSchedulingIgnoredDuringExecution[0].podAffinityTerm.labelSelector.matchLabels
+          value:
+            app.kubernetes.io/name: ikea-scraper
+            app.kubernetes.io/instance: iks
+            app.kubernetes.io/component: gui
+
+  - it: has no affinity without the GUI
+    set:
+      gui.enabled: false
+    asserts:
+      - notExists:
+          path: spec.template.spec.affinity
+
+  - it: uses a custom affinity
+    set:
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+              - matchExpressions:
+                  - key: kubernetes.io/arch
+                    operator: In
+                    values: [arm64]
+    asserts:
+      - exists:
+          path: spec.template.spec.affinity.nodeAffinity
+      - notExists:
+          path: spec.template.spec.affinity.podAffinity
+
+  - it: adds extra env, envFrom, volumes and annotations
+    set:
+      extraEnv:
+        - name: IKEA_PROXY
+          valueFrom:
+            secretKeyRef:
+              name: proxy
+              key: url
+      extraEnvFrom:
+        - secretRef:
+            name: more
+      extraVolumes:
+        - name: ca
+          configMap:
+            name: ca
+      extraVolumeMounts:
+        - name: ca
+          mountPath: /etc/ssl/custom
+      podAnnotations:
+        example.com/team: home
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: IKEA_PROXY
+            valueFrom:
+              secretKeyRef:
+                name: proxy
+                key: url
+      - equal:
+          path: spec.template.spec.containers[0].envFrom
+          value:
+            - secretRef:
+                name: more
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: ca
+            configMap:
+              name: ca
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content:
+            name: ca
+            mountPath: /etc/ssl/custom
+      - equal:
+          path: spec.template.metadata.annotations["example.com/team"]
+          value: home
+
+  - it: restarts when the token Secret settings change
+    set:
+      secret.name: other
+    asserts:
+      - exists:
+          path: spec.template.metadata.annotations["checksum/secret"]

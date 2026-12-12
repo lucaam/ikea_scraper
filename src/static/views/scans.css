@@ -1,0 +1,4 @@
+/* Scansioni (views/scans.js) and the scan drawer (views/scan-detail.js) */
+.iks-drawer-wide {
+  width: min(860px, 100vw);
+}

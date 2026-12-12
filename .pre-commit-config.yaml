@@ -1,0 +1,98 @@
+# Hooks run locally (`pre-commit install`) and in CI (.github/workflows/ci.yml):
+# "Python linters" runs every hook except helm-lint (needs helm: "Helm chart
+# lint" runs it) and the GitHub Actions hooks, which "GitHub Actions linter
+# (actionlint)" runs.
+# Every hook is pinned (Renovate keeps the revs up to date). Keep the ruff /
+# black / isort revs equal to the pins in requirements-dev.txt.
+# No `language_version` pins: hooks use the default `python3` (3.15 in CI).
+minimum_pre_commit_version: "4.0.0"
+default_language_version:
+  python: python3
+
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: trailing-whitespace
+        # Fixtures are byte-exact copies of tool output; vendored assets are
+        # byte-exact copies of npm files (scripts/vendor_assets.py check).
+        exclude: ^(tests/fixtures/|src/static/vendor/)
+      - id: end-of-file-fixer
+        exclude: ^(tests/fixtures/|src/static/vendor/)
+      - id: check-yaml
+        # Helm templates are not plain YAML.
+        exclude: ^charts/ikea-scraper/templates/
+      - id: check-json
+      - id: check-toml
+      - id: check-merge-conflict
+      - id: check-executables-have-shebangs
+      - id: check-added-large-files
+
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.17.6
+    hooks:
+      - id: ruff-check
+        args: ["--fix"]
+
+  - repo: https://github.com/psf/black-pre-commit-mirror
+    rev: 26.10.1
+    hooks:
+      - id: black
+
+  - repo: https://github.com/PyCQA/isort
+    rev: 9.0.2
+    hooks:
+      - id: isort
+
+  - repo: https://github.com/shellcheck-py/shellcheck-py
+    rev: v0.11.0.1
+    hooks:
+      - id: shellcheck
+
+  # GitHub Actions: actionlint (shellcheck checks the `run:` scripts), the
+  # workflow JSON schema, a timeout-minutes on every job and zizmor (security
+  # audits: injections, permissions, credentials, pinning).
+  - repo: https://github.com/Mateusz-Grzelinski/actionlint-py
+    rev: v1.7.12.25
+    hooks:
+      - id: actionlint
+        additional_dependencies: [shellcheck-py==0.11.0.1]
+
+  - repo: https://github.com/python-jsonschema/check-jsonschema
+    rev: 0.40.0
+    hooks:
+      - id: check-github-workflows
+      - id: check-github-workflows-require-timeout
+      - id: check-renovate
+
+  - repo: https://github.com/zizmorcore/zizmor-pre-commit
+    rev: v1.33.1
+    hooks:
+      - id: zizmor
+        # Offline audits only: the same result locally and in CI.
+        args: ["--no-progress", "--offline"]
+
+  - repo: local
+    hooks:
+      - id: pytest
+        name: pytest
+        entry: env PYTHONPATH=. pytest -q
+        language: system
+        pass_filenames: false
+        stages: [pre-push]
+
+      # Needs `helm` on PATH (CI runs it in "Helm chart lint" and skips it in
+      # "Python linters": SKIP=helm-lint).
+      - id: helm-lint
+        name: helm lint (charts)
+        entry: helm lint charts/ikea-scraper --strict
+        language: system
+        files: ^charts/
+        pass_filenames: false
+
+      - id: commitlint
+        name: commitlint (Conventional Commits)
+        entry: scripts/commit-msg-fix.sh
+        language: script
+        pass_filenames: true
+        stages: [commit-msg]

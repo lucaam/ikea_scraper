@@ -1,0 +1,11 @@
+# Scanner only, no persistence (the DB lives in an emptyDir), no token.
+gui:
+  enabled: false
+db:
+  pvc:
+    enabled: false
+env:
+  SCAN_INTERVAL_SECONDS: 900
+  TELEGRAM_CHAT_IDS:
+    - "123456789"
+    - "@my_channel"

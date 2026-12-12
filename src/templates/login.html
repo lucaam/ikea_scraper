@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="it" data-bs-theme="light">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light dark">
+    <title>Accesso · Console IKS</title>
+    <link rel="icon" type="image/svg+xml" href="static/favicon.svg?v=$asset_version">
+    <script src="static/theme.js?v=$asset_version"></script>
+    <link rel="stylesheet" href="static/vendor/bootstrap/bootstrap.min.css?v=$asset_version">
+    <link rel="stylesheet" href="static/app.css?v=$asset_version">
+  </head>
+  <body class="iks-auth-page">
+    <main class="iks-auth-card" aria-labelledby="pageTitle">
+      <div class="iks-auth-brand">
+        <span class="iks-logo" aria-hidden="true">IKS</span>
+        <div>
+          <h1 id="pageTitle" class="iks-auth-title">Console di amministrazione</h1>
+          <p class="iks-auth-subtitle">IKEA Scraper</p>
+        </div>
+      </div>
+      <p class="text-body-secondary mb-3">Accesso amministratore con token</p>
+      $error_block
+      <form method="post" action="login">
+        <input class="d-none" type="text" name="username" value="admin"
+               autocomplete="username" tabindex="-1" aria-hidden="true">
+        <label class="form-label" for="token">Token amministratore</label>
+        <input class="form-control" id="token" name="token" type="password"
+               autocomplete="current-password" required autofocus>
+        <button class="btn btn-primary w-100 mt-3" type="submit">Accedi</button>
+      </form>
+      <p class="small text-body-secondary mt-3 mb-0">
+        Dopo l'accesso verrai portato alla <a href="./">console di amministrazione</a>.
+      </p>
+    </main>
+  </body>
+</html>

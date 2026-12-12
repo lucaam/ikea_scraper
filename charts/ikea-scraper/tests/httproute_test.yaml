@@ -1,0 +1,60 @@
+suite: HTTPRoute
+templates:
+  - templates/httproute.yaml
+release:
+  name: iks
+  namespace: home
+tests:
+  - it: is not rendered by default
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: routes the hostnames to the GUI through the Gateway
+    set:
+      gatewayApi.enabled: true
+      gatewayApi.gatewayName: traefik-gateway
+      gatewayApi.gatewayNamespace: traefik
+      gatewayApi.sectionName: websecure
+      gatewayApi.hosts: [ikea.example.com]
+    asserts:
+      - isKind:
+          of: HTTPRoute
+      - equal:
+          path: metadata.name
+          value: iks-ikea-scraper-gui
+      - equal:
+          path: spec.parentRefs[0]
+          value:
+            name: traefik-gateway
+            namespace: traefik
+            sectionName: websecure
+      - equal:
+          path: spec.hostnames
+          value: [ikea.example.com]
+      - equal:
+          path: spec.rules[0]
+          value:
+            matches:
+              - path:
+                  type: PathPrefix
+                  value: /
+            backendRefs:
+              - name: iks-ikea-scraper-gui
+                port: 8081
+
+  - it: needs the Gateway name
+    set:
+      gatewayApi.enabled: true
+    asserts:
+      - failedTemplate:
+          errorPattern: "gatewayApi.enabled=true needs gatewayApi.gatewayName"
+
+  - it: needs the GUI
+    set:
+      gatewayApi.enabled: true
+      gatewayApi.gatewayName: gw
+      gui.enabled: false
+    asserts:
+      - failedTemplate:
+          errorPattern: "a route exposes the GUI but gui.enabled is false"

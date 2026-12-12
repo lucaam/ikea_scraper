@@ -1,0 +1,46 @@
+{{- $fullname := include "ikea-scraper.fullname" . -}}
+ikea-scraper {{ .Chart.AppVersion }} installed as release "{{ .Release.Name }}" in namespace "{{ .Release.Namespace }}".
+{{- if and (eq .Chart.AppVersion "0.0.0") (not .Values.image.tag) }}
+
+WARNING: this chart comes from a source checkout (version 0.0.0), not from a
+release, and the image {{ include "ikea-scraper.image" . }} does not exist.
+Install a released chart:
+  helm upgrade --install {{ .Release.Name }} oci://ghcr.io/lucaam/charts/ikea-scraper --version <version> --reuse-values
+or set image.tag to a released version.
+{{- end }}
+
+Scanner ({{ .Values.replicaCount }} replica):
+{{- if include "ikea-scraper.useBotSecret" . }}
+  Telegram bot token from Secret "{{ include "ikea-scraper.botSecretName" . }}" (key {{ .Values.secret.botTokenKey | default "TELEGRAM_BOT_TOKEN" }})
+{{- else }}
+  WARNING: no Telegram bot token: offers are recorded but no notification is sent.
+  Create a Secret and reference it:
+    kubectl -n {{ .Release.Namespace }} create secret generic {{ $fullname }}-telegram --from-literal=TELEGRAM_BOT_TOKEN='<token>'
+    helm upgrade {{ .Release.Name }} <chart> --reuse-values --set secret.name={{ $fullname }}-telegram
+{{- end }}
+{{- if and .Values.secret.name .Values.secret.botToken (not .Values.secret.create) }}
+  NOTE: secret.botToken is ignored because secret.name is set.
+{{- end }}
+  logs:    kubectl -n {{ .Release.Namespace }} logs deploy/{{ $fullname }} -f
+  health:  kubectl -n {{ .Release.Namespace }} port-forward svc/{{ $fullname }} 8080:{{ .Values.service.port }}  then  curl http://127.0.0.1:8080/health
+  Watched products, stores and Telegram recipients are configured in the GUI.
+
+{{- if .Values.gui.enabled }}
+
+Admin GUI:
+  kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "ikea-scraper.guiFullname" . }} {{ .Values.gui.port }}:{{ .Values.gui.port }}
+  then open http://127.0.0.1:{{ .Values.gui.port }}/
+{{- if include "ikea-scraper.createGuiSecret" . }}
+{{- if or .Values.gui.secrets.adminToken (not (include "ikea-scraper.guiOAuth" .)) }}
+  Admin token:
+    kubectl -n {{ .Release.Namespace }} get secret {{ include "ikea-scraper.guiSecretName" . }} -o jsonpath='{.data.ADMIN_TOKEN}' | base64 -d; echo
+{{- end }}
+{{- else }}
+  Credentials from the existing Secret "{{ include "ikea-scraper.guiSecretName" . }}".
+{{- end }}
+  The GUI shares the DB volume with the scanner and runs on the same node.
+{{- end }}
+{{- if or .Values.ingress.enabled .Values.gatewayApi.enabled }}
+
+Exposed through {{ if .Values.ingress.enabled }}Ingress{{ end }}{{ if and .Values.ingress.enabled .Values.gatewayApi.enabled }} and {{ end }}{{ if .Values.gatewayApi.enabled }}HTTPRoute{{ end }}.
+{{- end }}
