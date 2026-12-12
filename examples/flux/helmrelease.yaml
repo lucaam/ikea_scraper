@@ -1,0 +1,51 @@
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: ikea-scraper
+  namespace: ikea-scraper
+spec:
+  interval: 10m
+  # The OCI chart of ocirepository.yaml (same namespace).
+  chartRef:
+    kind: OCIRepository
+    name: ikea-scraper
+  install:
+    remediation:
+      retries: 2
+  upgrade:
+    remediation:
+      retries: 2
+  # The release name contains the chart name, so the resources are named
+  # ikea-scraper, ikea-scraper-gui, ikea-scraper-data, ikea-scraper-sa.
+  values:
+    # The image tag defaults to the chart's appVersion, i.e. the image of the
+    # same release: set image.tag only to deploy a different release.
+    # Existing Secrets (create them with SOPS / Sealed Secrets / External
+    # Secrets; never commit secrets in plain text):
+    #   ikea-scraper-telegram: TELEGRAM_BOT_TOKEN
+    #   ikea-scraper-gui:      SECRET_KEY and ADMIN_TOKEN, or the OAUTH_* settings
+    secret:
+      name: ikea-scraper-telegram
+    gui:
+      existingSecret: ikea-scraper-gui
+      env:
+        # Served only over HTTPS through the gateway.
+        SESSION_COOKIE_SECURE: true
+    env:
+      # The DB volume is on NFS: rollback journal instead of WAL.
+      SQLITE_JOURNAL_MODE: delete
+    db:
+      pvc:
+        storageClass: nfs-client
+        size: 1Gi
+    # Expose the GUI through a Gateway API gateway (or use `ingress`).
+    gatewayApi:
+      enabled: true
+      gatewayName: traefik-gateway
+      gatewayNamespace: traefik
+      sectionName: websecure
+      hosts:
+        - ikea.example.com
+    metrics:
+      serviceMonitor:
+        enabled: true

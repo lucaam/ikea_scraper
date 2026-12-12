@@ -1,0 +1,380 @@
+# Default values for ikea-scraper.
+#
+# Two workloads share one SQLite database (the only channel between them):
+#   - the scanner Deployment (python -m src.scanner): searches the IKEA
+#     second-hand offers and sends the Telegram notifications; /health and
+#     /metrics on `containerPort`;
+#   - the admin GUI Deployment (uvicorn src.gui:app) on `gui.port`.
+# The DB lives on a ReadWriteOnce PVC, so the GUI is scheduled on the same node
+# as the scanner (required podAffinity) and the scanner is updated with the
+# Recreate strategy.
+
+# -- Scanner replicas: 0 or 1, never more. The scanner is the only one that
+# searches and notifies: a second replica would send every notification
+# twice. 0 stops it (the GUI then stays Pending, because it must run next to
+# the scanner).
+replicaCount: 1
+
+nameOverride: ""
+fullnameOverride: ""
+
+image:
+  repository: ghcr.io/lucaam/ikea_scraper
+  # Empty: the chart appVersion, i.e. the image of the same release as the
+  # chart. Set it only to run another release (or with a chart installed from
+  # a checkout, whose appVersion 0.0.0 has no image).
+  tag: ""
+  pullPolicy: IfNotPresent
+
+imagePullSecrets: []
+
+serviceAccount:
+  # Create a ServiceAccount; otherwise use `serviceAccount.name` (or "default").
+  create: true
+  name: ""
+  annotations: {}
+  # The app never calls the Kubernetes API.
+  automountServiceAccountToken: false
+
+podAnnotations: {}
+podLabels: {}
+
+# Pod security context (scanner and GUI). uid/gid 1000 is the image's `appuser`.
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 1000
+  runAsGroup: 1000
+  fsGroup: 1000
+  fsGroupChangePolicy: OnRootMismatch
+  seccompProfile:
+    type: RuntimeDefault
+
+# Container security context (scanner and GUI). With a read-only root
+# filesystem the writable paths are the data volume (`db.pvc.mountPath`) and
+# the /tmp emptyDir.
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop: ["ALL"]
+
+# HTTP port of the scanner container (rendered as PORT): /health and /metrics.
+containerPort: 8080
+
+# Scanner Service: the target of the ServiceMonitor (/metrics). Never expose
+# it publicly.
+service:
+  type: ClusterIP
+  port: 80
+  annotations: {}
+
+# Scanner probes (HTTP GET /health on the container port).
+probes:
+  startup:
+    periodSeconds: 5
+    timeoutSeconds: 3
+    failureThreshold: 24
+  liveness:
+    periodSeconds: 20
+    timeoutSeconds: 5
+    failureThreshold: 3
+  readiness:
+    periodSeconds: 10
+    timeoutSeconds: 5
+    failureThreshold: 3
+
+# Scanner resources. It is mostly idle: one HTTP request at a time to IKEA
+# and Telegram, a few hundred rows per scan.
+resources:
+  requests:
+    cpu: 10m
+    memory: 64Mi
+  limits:
+    cpu: 500m
+    memory: 256Mi
+
+# Grace period of the scanner pod. SCANNER_SHUTDOWN_TIMEOUT_SECONDS defaults to
+# this value minus 10 seconds (minimum 0): the scan in progress stops at the
+# next product within that time, then the scanner records the run and exits.
+terminationGracePeriodSeconds: 30
+
+# emptyDir mounted on /tmp (both pods): the root filesystem is read-only.
+tmpVolume:
+  sizeLimit: 64Mi
+  # "Memory" makes it a tmpfs (counted against the memory limit).
+  medium: ""
+
+# Telegram bot token Secret (scanner only).
+secret:
+  # Reference an existing Secret (recommended), e.g.
+  #   kubectl create secret generic ikea-scraper-telegram --from-literal=TELEGRAM_BOT_TOKEN='123:abc'
+  # Without a token the scanner records the offers but sends no notification.
+  name: ""
+  botTokenKey: TELEGRAM_BOT_TOKEN
+  # Or let the chart create the Secret from this value
+  # (`--set-string secret.botToken=...`; Helm keeps it in its release data).
+  # A token here implies create=true unless `secret.name` is set.
+  create: false
+  botToken: ""
+
+# Application settings (src/config.py), rendered as environment variables of
+# the scanner AND of the GUI (so both see the same configuration, e.g. the
+# default scan interval the GUI shows). Every key is optional: `null` means
+# "use the application default" (shown in the comment). Numbers, booleans and
+# lists are rendered as strings ("600", "true", "a,b"). Not allowed here: PORT
+# (`containerPort`), DB_PATH (`db`), TELEGRAM_BOT_TOKEN (`secret`), ADMIN_TOKEN
+# / SECRET_KEY / OAUTH_CLIENT_SECRET (`gui.secrets` or `gui.existingSecret`).
+# What an administrator changes at runtime (watched products, stores,
+# recipients, scan interval, notifications) is edited in the GUI and stored in
+# the database. Full reference: README.md.
+env:
+  # --- IKEA --------------------------------------------------------------------
+  # Site of the second-hand offers and of the store list: ikea.com/<country>/<language>
+  # (defaults it / it).
+  IKEA_COUNTRY: null
+  IKEA_LANGUAGE: null
+  # Endpoints ({country} and {language} are replaced); change them only if
+  # IKEA moves them.
+  IKEA_OFFERS_URL: null
+  IKEA_STORES_URL: null
+  # User-Agent of the requests to IKEA (default "Mozilla/5.0 (compatible;
+  # ikea-scraper/<version>; +https://github.com/lucaam/ikea_scraper)").
+  IKEA_USER_AGENT: null
+  # Seconds per request (20), retries after network errors / 429 / 5xx (3),
+  # pause between two requests (1.0 s).
+  IKEA_TIMEOUT_SECONDS: null
+  IKEA_MAX_RETRIES: null
+  IKEA_REQUEST_DELAY_SECONDS: null
+  # Results per page (64, the API maximum) and pages per product search (10).
+  IKEA_PAGE_SIZE: null
+  IKEA_MAX_PAGES: null
+  # HTTP(S) proxy for the requests to IKEA. With credentials in the URL use
+  # extraEnv with a secretKeyRef instead.
+  IKEA_PROXY: null
+
+  # --- Scanner -----------------------------------------------------------------
+  # Default of the "scan interval" setting of the GUI (600 s, 60-86400): the
+  # value saved in the GUI wins.
+  SCAN_INTERVAL_SECONDS: null
+  # Scan as soon as the scanner starts (default true).
+  SCAN_ON_START: null
+  # How often the scanner looks for work queued from the GUI (2 s) and writes
+  # its heartbeat (5 s).
+  SCANNER_POLL_SECONDS: null
+  SCANNER_HEARTBEAT_SECONDS: null
+  # Refresh the IKEA store list every N hours (24; 0 = only from the GUI).
+  STORES_REFRESH_HOURS: null
+  # Seconds the scan in progress may take to stop on SIGTERM. Default:
+  # terminationGracePeriodSeconds - 10 (minimum 0).
+  SCANNER_SHUTDOWN_TIMEOUT_SECONDS: null
+
+  # --- Telegram ----------------------------------------------------------------
+  # Recipients managed by the deployment (read-only in the GUI), in addition
+  # to the ones added in the GUI: chat ids (negative for groups) or
+  # @channelname, a YAML list or a comma-separated string.
+  TELEGRAM_CHAT_IDS: null
+  # Bot API base URL (default https://api.telegram.org), timeout (20 s) and
+  # retries (3).
+  TELEGRAM_API_BASE: null
+  TELEGRAM_TIMEOUT_SECONDS: null
+  TELEGRAM_MAX_RETRIES: null
+
+  # --- Database ----------------------------------------------------------------
+  # SQLite journal mode: wal (default; needs a local volume) or delete /
+  # truncate (rollback journal, synchronous=FULL) for a DB volume on NFS/SMB.
+  SQLITE_JOURNAL_MODE: null
+
+  # --- Retention (0 keeps everything) -------------------------------------------
+  # Days of scan runs and results (30), activity log and notification log
+  # (90), offers no longer available with their price history (365).
+  SCAN_RETENTION_DAYS: null
+  EVENTS_RETENTION_DAYS: null
+  GONE_OFFERS_RETENTION_DAYS: null
+
+  # --- Logging / health ---------------------------------------------------------
+  # DEBUG, INFO, WARNING, ERROR or CRITICAL.
+  LOG_LEVEL: INFO
+  # Diagnostic details on /health (keep false in production).
+  HEALTH_DEBUG: false
+  # Bind address of the scanner HTTP server (default 0.0.0.0).
+  HOST: null
+
+  # --- Admin GUI ----------------------------------------------------------------
+  # How often the GUI reads new events for its live view (default 1 s).
+  GUI_DB_POLL_SECONDS: null
+
+# Extra scanner environment entries (full EnvVar objects, e.g. valueFrom).
+extraEnv: []
+# Extra scanner envFrom sources, e.g. [{secretRef: {name: proxy-credentials}}].
+extraEnvFrom: []
+# Extra volumes / mounts of the scanner pod.
+extraVolumes: []
+extraVolumeMounts: []
+
+nodeSelector: {}
+tolerations: []
+# Custom affinity for the scanner. When empty and the GUI is enabled, the
+# scanner prefers the node of the GUI (keeps the ReadWriteOnce volume
+# attachable).
+affinity: {}
+
+# SQLite database shared by scanner and GUI (DB_PATH = mountPath/fileName).
+db:
+  # The file name of the old Flask app: an existing database is migrated in
+  # place (docs/upgrading.md).
+  fileName: ikea_tracker.db
+  pvc:
+    # Persistent volume for the DB. Required when the GUI is enabled. When
+    # disabled the DB lives in an emptyDir and is lost with the pod.
+    enabled: true
+    # Use an existing claim instead of creating "<fullname>-data".
+    existingClaim: ""
+    # Empty: cluster default StorageClass; "-": no StorageClass ("").
+    storageClass: ""
+    # Keep ReadWriteOnce. In WAL mode (default) SQLite needs a local (block)
+    # volume; on NFS set env.SQLITE_JOURNAL_MODE: delete.
+    accessModes:
+      - ReadWriteOnce
+    size: 1Gi
+    mountPath: /app/data
+    # Keep the DB when the release is uninstalled.
+    annotations:
+      helm.sh/resource-policy: keep
+
+# Admin GUI (FastAPI).
+gui:
+  enabled: true
+  # Same image as the scanner unless overridden.
+  image:
+    repository: ""
+    tag: ""
+    pullPolicy: ""
+  port: 8081
+  # Trust X-Forwarded-* headers from these addresses (uvicorn
+  # --forwarded-allow-ips), so the GUI sees the real scheme/host/client behind
+  # the ingress. "*" is fine while the Service is only reachable inside the
+  # cluster; narrow it to the ingress controller addresses otherwise. With "*"
+  # uvicorn takes the left-most X-Forwarded-For address, which the client
+  # writes: the per-address request limits can then be bypassed (only the
+  # limits shared by all addresses hold). Narrowing it (e.g. "10.0.0.0/8",
+  # the ingress pod network) makes uvicorn take the address the ingress
+  # appended (docs/deploy.md).
+  forwardedAllowIps: "*"
+  # Extra uvicorn arguments, e.g. ["--log-level", "warning"].
+  extraArgs: []
+  # Schedule the GUI on the node running the scanner (required podAffinity on
+  # kubernetes.io/hostname): both pods mount the same ReadWriteOnce volume.
+  colocateWithScanner: true
+  terminationGracePeriodSeconds: 30
+  # Existing Secret with the GUI credentials (keys: SECRET_KEY, ADMIN_TOKEN,
+  # OAUTH_CLIENT_ID, OAUTH_CLIENT_SECRET, ...), loaded with envFrom. When empty
+  # the chart creates "<fullname>-gui-secret" from `gui.secrets`, generating
+  # SECRET_KEY and (without OAuth) ADMIN_TOKEN, kept stable across upgrades:
+  #   kubectl get secret <fullname>-gui-secret -o jsonpath='{.data.ADMIN_TOKEN}' | base64 -d
+  # With `helm template` based GitOps tools (Argo CD) set them explicitly or use
+  # an existing Secret, or they change at every render.
+  existingSecret: ""
+  secrets:
+    # Token login for admins.
+    adminToken: ""
+    # Session cookie signing key (>= 32 random characters).
+    secretKey: ""
+    # OAuth2 / OpenID Connect login (docs/oauth.md). With an OpenID provider
+    # prefer oauthServerMetadataUrl (discovery) over the explicit endpoints.
+    oauthClientId: ""
+    oauthClientSecret: ""
+    oauthServerMetadataUrl: ""
+    oauthAuthorizeUrl: ""
+    oauthTokenUrl: ""
+    oauthUserinfoUrl: ""
+    oauthJwksUri: ""
+    oauthScope: ""
+    # Public callback URL, e.g. https://ikea.example.com/auth (recommended
+    # behind an ingress).
+    oauthRedirectUri: ""
+    # Comma-separated IdP groups whose members are GUI admins.
+    oauthAdminGroups: ""
+  # GUI settings that are not secrets (src/gui_auth.py), rendered for the GUI
+  # only; null = the application default.
+  env:
+    # auto (default): the session cookie is Secure on HTTPS requests (from a
+    # proxy trusted through forwardedAllowIps); true/false force it.
+    SESSION_COOKIE_SECURE: null
+    # Session lifetime (43200 s = 12 h, 300-604800) and idle timeout (7200 s,
+    # 0 = never).
+    SESSION_MAX_AGE_SECONDS: null
+    SESSION_IDLE_TIMEOUT_SECONDS: null
+    # Extra origins accepted for state-changing requests (comma separated),
+    # e.g. when a proxy rewrites the Host header.
+    GUI_TRUSTED_ORIGINS: null
+    # Issuer of the ID tokens, when there is no discovery URL.
+    OAUTH_ISSUER: null
+    # Timeout of the calls to the identity provider (10 s, 1-60).
+    OAUTH_TIMEOUT_SECONDS: null
+    # Trust OAuth e-mails without an email_verified claim for the roles
+    # assigned in the GUI (GitHub; never with Microsoft Entra ID).
+    OAUTH_ASSUME_EMAIL_VERIFIED: null
+  extraEnv: []
+  extraEnvFrom: []
+  extraVolumes: []
+  extraVolumeMounts: []
+  podAnnotations: {}
+  nodeSelector: {}
+  # Defaults to the scanner tolerations (the GUI runs on the scanner's node).
+  tolerations: []
+  # Custom affinity (replaces the generated co-location with the scanner).
+  affinity: {}
+  probes:
+    startup:
+      periodSeconds: 5
+      timeoutSeconds: 3
+      failureThreshold: 12
+    liveness:
+      periodSeconds: 20
+      timeoutSeconds: 5
+      failureThreshold: 3
+    readiness:
+      periodSeconds: 10
+      timeoutSeconds: 3
+      failureThreshold: 3
+
+# GUI resources.
+guiResources:
+  requests:
+    cpu: 10m
+    memory: 96Mi
+  limits:
+    cpu: 500m
+    memory: 256Mi
+
+# Ingress: exposes the GUI (never route the scanner's /metrics publicly).
+ingress:
+  enabled: false
+  className: ""
+  annotations: {}
+  hosts:
+    - host: chart-example.local
+      paths:
+        - path: /
+          pathType: Prefix
+  tls: []
+  #  - secretName: chart-example-tls
+  #    hosts:
+  #      - chart-example.local
+
+# Gateway API HTTPRoute (gateway.networking.k8s.io/v1) to the GUI.
+gatewayApi:
+  enabled: false
+  gatewayName: ""
+  gatewayNamespace: ""
+  sectionName: ""
+  hosts: []
+  path: /
+
+# Prometheus Operator ServiceMonitor scraping the scanner's /metrics.
+metrics:
+  serviceMonitor:
+    enabled: false
+    interval: 60s
+    scrapeTimeout: 10s
+    labels: {}

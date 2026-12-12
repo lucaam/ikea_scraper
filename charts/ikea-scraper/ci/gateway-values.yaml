@@ -1,0 +1,25 @@
+# The cluster layout: Gateway API route to the GUI, existing Secrets, the DB
+# on NFS (rollback journal), OAuth (Authentik) and metrics.
+secret:
+  name: iks-telegram
+gui:
+  existingSecret: iks-gui
+  env:
+    SESSION_COOKIE_SECURE: true
+db:
+  pvc:
+    storageClass: nfs-flash
+    size: 1Gi
+env:
+  SQLITE_JOURNAL_MODE: delete
+  IKEA_REQUEST_DELAY_SECONDS: 1.5
+gatewayApi:
+  enabled: true
+  gatewayName: traefik-gateway
+  gatewayNamespace: traefik
+  sectionName: websecure
+  hosts:
+    - ikea.example.com
+metrics:
+  serviceMonitor:
+    enabled: true

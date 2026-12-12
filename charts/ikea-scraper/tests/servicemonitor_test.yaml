@@ -1,0 +1,36 @@
+suite: ServiceMonitor
+templates:
+  - templates/servicemonitor.yaml
+release:
+  name: iks
+  namespace: home
+tests:
+  - it: is not rendered by default
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: scrapes the scanner's /metrics
+    set:
+      metrics.serviceMonitor.enabled: true
+      metrics.serviceMonitor.labels:
+        release: prometheus
+    asserts:
+      - isKind:
+          of: ServiceMonitor
+      - equal:
+          path: spec.selector.matchLabels
+          value:
+            app.kubernetes.io/name: ikea-scraper
+            app.kubernetes.io/instance: iks
+            app.kubernetes.io/component: scanner
+      - equal:
+          path: spec.endpoints[0]
+          value:
+            port: http
+            path: /metrics
+            interval: 60s
+            scrapeTimeout: 10s
+      - equal:
+          path: metadata.labels.release
+          value: prometheus

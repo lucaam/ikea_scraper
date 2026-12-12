@@ -1,0 +1,40 @@
+# Ingress with TLS, token created by the chart, OAuth GUI login from
+# gui.secrets, an existing DB claim and extra settings.
+secret:
+  botToken: "123456:ci-only-not-a-real-token"
+gui:
+  port: 9000
+  forwardedAllowIps: 10.0.0.0/8
+  secrets:
+    oauthClientId: ci-client
+    oauthClientSecret: ci-client-secret
+    oauthServerMetadataUrl: https://idp.example.com/.well-known/openid-configuration
+    oauthRedirectUri: https://ikea.example.com/auth
+    oauthAdminGroups: admins
+  env:
+    SESSION_IDLE_TIMEOUT_SECONDS: 3600
+db:
+  pvc:
+    existingClaim: iks-data
+env:
+  IKEA_COUNTRY: de
+  IKEA_LANGUAGE: de
+  STORES_REFRESH_HOURS: 12
+extraEnv:
+  - name: IKEA_PROXY
+    valueFrom:
+      secretKeyRef:
+        name: iks-proxy
+        key: url
+ingress:
+  enabled: true
+  className: nginx
+  hosts:
+    - host: ikea.example.com
+      paths:
+        - path: /
+  tls:
+    - secretName: ikea-example-tls
+      hosts:
+        - ikea.example.com
+terminationGracePeriodSeconds: 60

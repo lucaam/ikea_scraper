@@ -1,0 +1,51 @@
+suite: NOTES.txt
+templates:
+  - templates/NOTES.txt
+release:
+  name: iks
+  namespace: home
+tests:
+  - it: names the release version
+    set:
+      secret.name: iks-telegram
+    chart:
+      version: 1.4.2
+      appVersion: 1.4.2
+    asserts:
+      - matchRegexRaw:
+          pattern: ikea-scraper 1\.4\.2 installed as release "iks" in namespace "home"
+      - notMatchRegexRaw:
+          pattern: source checkout
+      - matchRegexRaw:
+          pattern: Telegram bot token from Secret "iks-telegram"
+
+  - it: warns that a chart from a checkout (appVersion 0.0.0) has no image
+    asserts:
+      - matchRegexRaw:
+          pattern: "WARNING: this chart comes from a source checkout"
+      - matchRegexRaw:
+          pattern: oci://ghcr\.io/lucaam/charts/ikea-scraper --version <version>
+
+  - it: does not warn when image.tag picks a released image
+    set:
+      image.tag: 1.4.2
+    asserts:
+      - notMatchRegexRaw:
+          pattern: source checkout
+
+  - it: warns when no bot token is configured
+    asserts:
+      - matchRegexRaw:
+          pattern: "WARNING: no Telegram bot token"
+
+  - it: shows how to read the generated admin token
+    asserts:
+      - matchRegexRaw:
+          pattern: "jsonpath='\\{\\.data\\.ADMIN_TOKEN\\}'"
+
+  - it: does not mention a generated token with OAuth
+    set:
+      gui.secrets.oauthClientId: client
+    asserts:
+      - notMatchRegexRaw:
+          pattern: ADMIN_TOKEN

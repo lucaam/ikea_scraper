@@ -1,0 +1,18 @@
+{{- if .Values.gui.enabled -}}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "ikea-scraper.guiFullname" . }}
+  labels:
+    {{- include "ikea-scraper.labels" . | nindent 4 }}
+    app.kubernetes.io/component: gui
+spec:
+  type: ClusterIP
+  ports:
+    - name: http
+      port: {{ .Values.gui.port | default 8081 | int64 }}
+      targetPort: http
+      protocol: TCP
+  selector:
+    {{- include "ikea-scraper.selectorLabels" (list . "gui") | nindent 4 }}
+{{- end }}
