@@ -1,26 +1,8 @@
-# Ignora il database SQLite
-*.db
-*.sqlite
-
-# Ignora i file di log
-*.log
-
-# Ignora la cartella virtualenv (se presente)
-venv/
-__pycache__/
-
-# Ignora i file temporanei generati dall'IDE
-.idea/
-.vscode/
-
-# Ignora file di backup e file generati
-*~
-*.bak
-
-# Ignora file di configurazione sensibili (se presenti)
-config.json
-
-# Ignora file di test o altri file non necessari
-tests/
-
-config.json.template
+# Allowlist: the image needs only requirements.txt and src/ (see Dockerfile).
+# Everything else (.git, .env files, data/, tests, docs, charts, local
+# virtualenvs, caches) stays out of the build context by default.
+*
+!requirements.txt
+!src
+**/__pycache__
+**/*.py[cod]
